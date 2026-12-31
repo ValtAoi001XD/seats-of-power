@@ -490,9 +490,22 @@
     const SUPABASE_KEY = "sb_publishable_rgHns0l-Jbp43JzPlKaxTw_e-OwSTYP";
     const db = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 
+    // ImageKit signed-auth config (requires Supabase Edge Function `imagekit-auth`)
+    const IMAGEKIT_PUBLIC_KEY = "YOUR_IMAGEKIT_PUBLIC_KEY";
+    const IMAGEKIT_AUTH_ENDPOINT = `${SUPABASE_URL}/functions/v1/imagekit-auth`;
+    const USE_IMAGEKIT = true;
+
     const BUCKET = "game-images";
     const FALLBACK_IMG = "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='120' height='72'><rect width='120' height='72' fill='%231e293b'/><text x='60' y='40' fill='%2394a3b8' font-size='11' text-anchor='middle' font-family='sans-serif'>NO IMAGE</text></svg>";
     const FALLBACK_PORTRAIT = "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='88' height='104'><rect width='88' height='104' fill='%231e293b'/><circle cx='44' cy='38' r='16' fill='%23475569'/><path d='M16 94c0-16 12-28 28-28s28 12 28 28' fill='%23475569'/></svg>";
+
+    const COMPRESSION_PROFILES = {
+      flags: { maxW: 192, maxH: 120, quality: 0.72, maxBytes: 24576 },
+      leaders: { maxW: 192, maxH: 224, quality: 0.72, maxBytes: 32768 },
+      cities: { maxW: 280, maxH: 180, quality: 0.70, maxBytes: 40960 },
+      buildings: { maxW: 280, maxH: 180, quality: 0.70, maxBytes: 40960 },
+      units: { maxW: 280, maxH: 180, quality: 0.70, maxBytes: 40960 }
+    };
 
     const BUILDING_CATALOG = {
       factory: { name: "Factory (Industry)", sector: "Economy", sub: "Core Industry", cost: 1000, income: 150, mp: 0, upkeep: 35, desc: "General industrial manufacturing plant." },
@@ -744,18 +757,105 @@
       return `<span class="badge badge-neutral">${escapeHtml(status)}</span>`;
     }
 
+    // Forced client-side WebP compression before any upload
+    async function compressToWebP(file, folder) {
+      const profile = COMPRESSION_PROFILES[folder] || { maxW: 256, maxH: 180, quality: 0.72, maxBytes: 40960 };
+      const bitmap = await createImageBitmap(file);
+      let scale = Math.min(profile.maxW / bitmap.width, profile.maxH / bitmap.height, 1);
+      let quality = profile.quality;
+      let blob = null;
+
+      for (let attempt = 0; attempt < 6; attempt++) {
+        const w = Math.max(1, Math.round(bitmap.width * scale));
+        const h = Math.max(1, Math.round(bitmap.height * scale));
+        const canvas = document.createElement("canvas");
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext("2d");
+        ctx.drawImage(bitmap, 0, 0, w, h);
+        blob = await new Promise(resolve => canvas.toBlob(resolve, "image/webp", quality));
+        if (blob && blob.size <= profile.maxBytes) break;
+        if (quality > 0.42) quality -= 0.12;
+        else scale *= 0.8;
+      }
+      bitmap.close();
+      if (!blob) throw new Error("Failed to compress image.");
+      return new File([blob], `${folder}-${Date.now()}.webp`, { type: "image/webp" });
+    }
+
+    async function uploadToImageKit(compressedFile, folder, fileName) {
+      if (IMAGEKIT_PUBLIC_KEY === "YOUR_IMAGEKIT_PUBLIC_KEY") {
+        throw new Error("ImageKit public key not configured.");
+      }
+
+      const authRes = await fetch(IMAGEKIT_AUTH_ENDPOINT, {
+        method: "POST",
+        headers: { "Authorization": `Bearer ${SUPABASE_KEY}` }
+      });
+      if (!authRes.ok) {
+        throw new Error(`ImageKit auth failed (${authRes.status})`);
+      }
+      const { token, expire, signature } = await authRes.json();
+
+      const form = new FormData();
+      form.append("file", compressedFile, fileName);
+      form.append("fileName", fileName);
+      form.append("folder", `/seats-of-power/${folder}`);
+      form.append("publicKey", IMAGEKIT_PUBLIC_KEY);
+      form.append("token", token);
+      form.append("expire", String(expire));
+      form.append("signature", signature);
+
+      const res = await fetch("https://upload.imagekit.io/api/v1/files/upload", {
+        method: "POST",
+        body: form
+      });
+      if (!res.ok) {
+        const txt = await res.text();
+        throw new Error(`ImageKit upload failed (${res.status}): ${txt}`);
+      }
+      const json = await res.json();
+      if (!json?.url) throw new Error("ImageKit did not return a URL.");
+      return json.url;
+    }
+
     async function uploadImage(inputId, folder) {
       const input = document.getElementById(inputId);
       const file = input?.files?.[0];
       if (!file) return null;
-      const ext = (file.name.split(".").pop() || "png").toLowerCase().replace(/[^a-z0-9]/g, "");
-      const filePath = `${folder}/${currentUser.id}-${Date.now()}.${ext || "png"}`;
-      setStatus("Uploading image...");
-      const { error } = await db.storage.from(BUCKET).upload(filePath, file, { contentType: file.type || "image/png", upsert: true });
-      if (error) { setStatus(`Upload failed: ${error.message}`); return null; }
-      const { data } = db.storage.from(BUCKET).getPublicUrl(filePath);
-      input.value = "";
-      return data.publicUrl;
+
+      try {
+        setStatus(`Compressing ${folder} image to WebP...`);
+        const compressed = await compressToWebP(file, folder);
+        const fileName = `${currentUser.id}-${Date.now()}.webp`;
+        const kb = (compressed.size / 1024).toFixed(1);
+
+        if (USE_IMAGEKIT) {
+          try {
+            setStatus(`Uploading compressed image (${kb} KB) to ImageKit...`);
+            const url = await uploadToImageKit(compressed, folder, fileName);
+            input.value = "";
+            setStatus(`Uploaded ${folder} (${kb} KB) via ImageKit.`);
+            return url;
+          } catch (ikErr) {
+            setStatus(`${ikErr.message} — falling back to Supabase Storage.`);
+          }
+        }
+
+        const filePath = `${folder}/${fileName}`;
+        const { error } = await db.storage.from(BUCKET).upload(filePath, compressed, {
+          contentType: "image/webp",
+          upsert: true
+        });
+        if (error) { setStatus(`Upload failed: ${error.message}`); return null; }
+        const { data } = db.storage.from(BUCKET).getPublicUrl(filePath);
+        input.value = "";
+        setStatus(`Uploaded ${folder} (${kb} KB) to Supabase Storage.`);
+        return data.publicUrl;
+      } catch (err) {
+        setStatus(`Image processing failed: ${err.message}`);
+        return null;
+      }
     }
 
     function showTab(id) {
