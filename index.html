@@ -14,6 +14,8 @@
     button.danger:hover { background: #c53030; }
     button.success { background: #276749; }
     button.success:hover { background: #2f855a; }
+    button.secondary { background: #4a5568; }
+    button.secondary:hover { background: #718096; }
     .card { background: #1a202c; padding: 16px; border-radius: 6px; margin-bottom: 15px; border: 1px solid #2d3748; }
     table { width: 100%; border-collapse: collapse; margin-top: 10px; }
     th, td { text-align: left; padding: 8px; border-bottom: 1px solid #2d3748; vertical-align: middle; }
@@ -33,6 +35,13 @@
     .msg-row:last-child { border-bottom: none; }
     .msg-meta { font-size: 0.78rem; color: #a0aec0; }
     .msg-tag { display: inline-block; font-size: 0.72rem; padding: 1px 6px; border-radius: 3px; background: #2d3748; color: #90cdf4; margin-left: 6px; }
+    .clickable-row { cursor: pointer; }
+    .clickable-row:hover { background: #243044; }
+    .dossier-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin: 12px 0; }
+    .stat-pill { background: #0d1015; border: 1px solid #2d3748; border-radius: 4px; padding: 10px; }
+    .stat-pill span { display: block; font-size: 0.75rem; color: #a0aec0; }
+    .stat-pill strong { font-size: 1.05rem; color: #e2e8f0; }
+    .section-divider { border-top: 1px solid #2d3748; margin: 16px 0 8px 0; padding-top: 12px; }
   </style>
 </head>
 <body>
@@ -57,6 +66,8 @@
       <option value="Monarchy">Monarchy</option>
       <option value="Junta">Junta</option>
     </select>
+    <br />
+    <textarea id="nationDescSetup" placeholder="Nation description / history / motto..."></textarea>
     <br />
     <label for="nationFlagFile">Flag Image (optional):</label>
     <input type="file" id="nationFlagFile" accept="image/*" />
@@ -96,7 +107,10 @@
           <option value="Monarchy">Monarchy</option>
           <option value="Junta">Junta</option>
         </select>
-        <button onclick="updateNationDetails()">Rename Country</button>
+        <br />
+        <textarea id="editNationDesc" placeholder="Write your country's public description, motto, or foreign policy..."></textarea>
+        <br />
+        <button onclick="updateNationDetails()">Save Country Info</button>
       </div>
 
       <div style="margin-top:8px;">
@@ -247,9 +261,10 @@
       <div id="messageFeed" class="chat-box">Loading messages...</div>
     </section>
 
-    <!-- VASSALS TAB -->
+    <!-- VASSALS & DIPLOMACY TAB -->
     <section id="vassals" class="card hidden">
       <h2>Subjects & Vassals</h2>
+      <p style="color:#a0aec0; font-size:0.88rem; margin-top:0;">Click any nation below to inspect its full diplomatic dossier.</p>
       <div>
         <select id="targetNationSelect"></select>
         <select id="pactType">
@@ -258,9 +273,10 @@
           <option value="Protectorate">Protectorate (Autonomous)</option>
         </select>
         <button onclick="vassalizeNation()">Demand Vassalization</button>
+        <button class="secondary" onclick="viewSelectedDiplomacyTarget()">Inspect Selected Nation</button>
       </div>
       <table>
-        <thead><tr><th>Subject Nation</th><th>Type</th><th>Tribute</th><th>Liberty Desire</th></tr></thead>
+        <thead><tr><th>Subject Nation</th><th>Type</th><th>Tribute</th><th>Liberty Desire</th><th>Action</th></tr></thead>
         <tbody id="vassalList"></tbody>
       </table>
     </section>
@@ -271,10 +287,64 @@
         <h2 style="margin:0;">World Nations</h2>
         <button onclick="refreshMultiplayer()">Refresh World</button>
       </div>
+      <p style="color:#a0aec0; font-size:0.88rem; margin:6px 0 0 0;">Click any nation row to view its description, cash, manpower, regiments, buildings, and projects.</p>
       <table>
-        <thead><tr><th>Flag</th><th>Nation</th><th>Government</th><th>Military</th><th>Stability</th><th>Unrest</th></tr></thead>
+        <thead><tr><th>Flag</th><th>Nation</th><th>Government</th><th>Military</th><th>Stability</th><th>Unrest</th><th>Action</th></tr></thead>
         <tbody id="worldList"></tbody>
       </table>
+    </section>
+
+    <!-- NATION DOSSIER VIEW (CLICKED FROM WORLD OR DIPLOMACY) -->
+    <section id="dossier" class="card hidden">
+      <div class="flex-row" style="justify-content:space-between; margin-bottom:12px;">
+        <h2 style="margin:0;">Diplomatic Dossier</h2>
+        <div class="flex-row" style="gap:8px;">
+          <button id="dossierMessageBtn" onclick="openDossierDM()">Send DM</button>
+          <button id="dossierTradeBtn" onclick="openDossierTrade()">Propose Trade</button>
+          <button class="secondary" onclick="showTab(lastListTab)">Back</button>
+        </div>
+      </div>
+
+      <div class="flex-row">
+        <img id="dossierFlag" class="flag-img" src="" alt="Flag" />
+        <div style="flex:1; min-width:220px;">
+          <h3 id="dossierName" style="margin:0 0 4px 0;">Nation</h3>
+          <div id="dossierGov" class="msg-meta" style="margin-bottom:6px;"></div>
+          <p id="dossierDesc" style="margin:0; color:#cbd5e0;"></p>
+        </div>
+      </div>
+
+      <div class="dossier-grid">
+        <div class="stat-pill"><span>Cash</span><strong id="dossierCash">$0</strong></div>
+        <div class="stat-pill"><span>Manpower</span><strong id="dossierManpower">0</strong></div>
+        <div class="stat-pill"><span>Military Power</span><strong id="dossierMilPower">0</strong></div>
+        <div class="stat-pill"><span>Stability</span><strong id="dossierStability">0%</strong></div>
+        <div class="stat-pill"><span>Unrest</span><strong id="dossierUnrest">0%</strong></div>
+      </div>
+
+      <div class="section-divider">
+        <h3 style="margin:0;">Military Regiments</h3>
+        <table>
+          <thead><tr><th>Picture</th><th>Formation</th><th>Type</th><th>Garrison</th><th>Strength</th></tr></thead>
+          <tbody id="dossierUnits"></tbody>
+        </table>
+      </div>
+
+      <div class="section-divider">
+        <h3 style="margin:0;">Buildings</h3>
+        <table>
+          <thead><tr><th>Picture</th><th>Name</th><th>City</th><th>Type</th><th>Lv</th><th>Policy</th></tr></thead>
+          <tbody id="dossierBuildings"></tbody>
+        </table>
+      </div>
+
+      <div class="section-divider">
+        <h3 style="margin:0;">Projects & Enacted Laws</h3>
+        <table>
+          <thead><tr><th>Title</th><th>Category</th><th>Details</th></tr></thead>
+          <tbody id="dossierProjects"></tbody>
+        </table>
+      </div>
     </section>
   </div>
 
@@ -301,6 +371,8 @@
     let unitsCache = [];
     let messagesCache = [];
     let realtimeChannel = null;
+    let lastListTab = "world";
+    let dossierNationId = null;
 
     function setStatus(msg) { document.getElementById("status").textContent = msg; }
     function escapeHtml(str) {
@@ -340,7 +412,8 @@
     }
 
     function showTab(id) {
-      ["overview", "cities", "buildings", "laws", "military", "trade", "messages", "vassals", "world"].forEach(tab => {
+      if (id === "world" || id === "vassals") lastListTab = id;
+      ["overview", "cities", "buildings", "laws", "military", "trade", "messages", "vassals", "world", "dossier"].forEach(tab => {
         document.getElementById(tab).classList.toggle("hidden", tab !== id);
       });
       if (id === "messages") {
@@ -436,9 +509,10 @@
     async function createNation() {
       const name = document.getElementById("nationName").value.trim();
       const government = document.getElementById("govType").value;
+      const description = document.getElementById("nationDescSetup").value.trim() || "A rising sovereign power on the world stage.";
       if (!name) return setStatus("Enter a nation name.");
       const flag_url = await uploadImage("nationFlagFile", "flags");
-      const { error } = await db.from("nations").insert({ user_id: currentUser.id, name, government, flag_url });
+      const { error } = await db.from("nations").insert({ user_id: currentUser.id, name, government, description, flag_url });
       if (error) return setStatus(error.message);
       await loadGame();
     }
@@ -447,6 +521,7 @@
       document.getElementById("flagPreview").src = safeImg(currentNation.flag_url);
       document.getElementById("editNationName").value = currentNation.name || "";
       document.getElementById("editGovType").value = currentNation.government || "Republic";
+      document.getElementById("editNationDesc").value = currentNation.description || "";
       document.getElementById("nationTitle").textContent = `${currentNation.name} (${currentNation.government})`;
       document.getElementById("nationStats").innerHTML =
         `Cash: <strong>$${Number(currentNation.cash).toLocaleString()}</strong> | ` +
@@ -465,11 +540,12 @@
     async function updateNationDetails() {
       const name = document.getElementById("editNationName").value.trim();
       const government = document.getElementById("editGovType").value;
+      const description = document.getElementById("editNationDesc").value.trim();
       if (!name) return setStatus("Country name cannot be empty.");
 
       const { data, error } = await db
         .from("nations")
-        .update({ name, government })
+        .update({ name, government, description })
         .eq("id", currentNation.id)
         .select()
         .single();
@@ -479,7 +555,7 @@
       await loadOtherNations();
       await loadWorldNations();
       await loadMessages();
-      setStatus(`Country renamed to "${name}".`);
+      setStatus(`Saved info for "${name}".`);
     }
 
     async function updateFlag() {
@@ -877,16 +953,107 @@
       (data || []).forEach(n => {
         const you = n.id === currentNation.id ? " (You)" : "";
         tbody.insertAdjacentHTML("beforeend",
-          `<tr>
+          `<tr class="clickable-row" onclick="openNationDossier('${n.id}', 'world')">
             <td><img class="thumb" src="${safeImg(n.flag_url)}" alt="${escapeHtml(n.name)}" /></td>
             <td><strong>${escapeHtml(n.name)}</strong>${you}</td>
             <td>${escapeHtml(n.government)}</td>
             <td>${n.military_power}</td>
             <td>${n.stability ?? 75}%</td>
             <td>${n.unrest ?? 10}%</td>
+            <td><button onclick="event.stopPropagation(); openNationDossier('${n.id}', 'world')">View</button></td>
           </tr>`
         );
       });
+    }
+
+    function viewSelectedDiplomacyTarget() {
+      const targetId = document.getElementById("targetNationSelect").value;
+      if (!targetId) return setStatus("No other nations available yet.");
+      openNationDossier(targetId, "vassals");
+    }
+
+    async function openNationDossier(nationId, fromTab = "world") {
+      lastListTab = fromTab;
+      dossierNationId = nationId;
+      setStatus("Loading diplomatic dossier...");
+
+      const [nationRes, unitsRes, buildingsRes, lawsRes] = await Promise.all([
+        db.from("nations").select("*").eq("id", nationId).single(),
+        db.from("military_units").select("*, city:city_id(name)").eq("nation_id", nationId).order("created_at", { ascending: false }),
+        db.from("player_buildings").select("*, city:city_id(name)").eq("nation_id", nationId),
+        db.from("laws").select("*").eq("nation_id", nationId).order("passed_at", { ascending: false })
+      ]);
+
+      if (nationRes.error || !nationRes.data) {
+        return setStatus(nationRes.error?.message || "Could not load nation dossier.");
+      }
+
+      const n = nationRes.data;
+      const isSelf = n.id === currentNation.id;
+
+      document.getElementById("dossierFlag").src = safeImg(n.flag_url);
+      document.getElementById("dossierName").textContent = n.name + (isSelf ? " (You)" : "");
+      document.getElementById("dossierGov").textContent = `Government: ${n.government}`;
+      document.getElementById("dossierDesc").textContent = n.description || "No public description provided.";
+      document.getElementById("dossierCash").textContent = `$${Number(n.cash || 0).toLocaleString()}`;
+      document.getElementById("dossierManpower").textContent = Number(n.manpower || 0).toLocaleString();
+      document.getElementById("dossierMilPower").textContent = n.military_power ?? 0;
+      document.getElementById("dossierStability").textContent = `${n.stability ?? 75}%`;
+      document.getElementById("dossierUnrest").textContent = `${n.unrest ?? 10}%`;
+
+      document.getElementById("dossierMessageBtn").classList.toggle("hidden", isSelf);
+      document.getElementById("dossierTradeBtn").classList.toggle("hidden", isSelf);
+
+      const uBody = document.getElementById("dossierUnits");
+      const units = unitsRes.data || [];
+      uBody.innerHTML = units.length
+        ? units.map(u => `<tr>
+            <td><img class="thumb" src="${safeImg(u.image_url)}" alt="${escapeHtml(u.custom_name)}" /></td>
+            <td>${escapeHtml(u.custom_name)}</td>
+            <td>${escapeHtml(u.type_id)}</td>
+            <td>${escapeHtml(u.city?.name || "Field")}</td>
+            <td>${u.strength}%</td>
+          </tr>`).join("")
+        : `<tr><td colspan="5" class="msg-meta">No military regiments raised.</td></tr>`;
+
+      const bBody = document.getElementById("dossierBuildings");
+      const buildings = buildingsRes.data || [];
+      bBody.innerHTML = buildings.length
+        ? buildings.map(b => `<tr>
+            <td><img class="thumb" src="${safeImg(b.image_url)}" alt="${escapeHtml(b.custom_name)}" /></td>
+            <td>${escapeHtml(b.custom_name)}</td>
+            <td>${escapeHtml(b.city?.name || "Unassigned")}</td>
+            <td>${escapeHtml(b.type_id)}</td>
+            <td>${b.level}</td>
+            <td>${escapeHtml(b.policy)}</td>
+          </tr>`).join("")
+        : `<tr><td colspan="6" class="msg-meta">No buildings constructed yet.</td></tr>`;
+
+      const pBody = document.getElementById("dossierProjects");
+      const laws = lawsRes.data || [];
+      pBody.innerHTML = laws.length
+        ? laws.map(l => `<tr>
+            <td>${escapeHtml(l.title)}</td>
+            <td>${escapeHtml(l.category)}</td>
+            <td>${escapeHtml(l.description || "—")}</td>
+          </tr>`).join("")
+        : `<tr><td colspan="3" class="msg-meta">No enacted projects or laws yet.</td></tr>`;
+
+      showTab("dossier");
+      setStatus(`Viewing dossier for ${n.name}.`);
+    }
+
+    function openDossierDM() {
+      if (!dossierNationId) return;
+      document.getElementById("msgRecipientSelect").value = dossierNationId;
+      showTab("messages");
+      document.getElementById("msgInput").focus();
+    }
+
+    function openDossierTrade() {
+      if (!dossierNationId) return;
+      document.getElementById("tradePartnerSelect").value = dossierNationId;
+      showTab("trade");
     }
 
     async function sendMessage() {
@@ -1054,14 +1221,20 @@
     async function loadVassals() {
       const { data } = await db
         .from("diplomatic_pacts")
-        .select("pact_type, tribute_rate, liberty_desire, subject:subject_id(name)")
+        .select("subject_id, pact_type, tribute_rate, liberty_desire, subject:subject_id(name)")
         .eq("overlord_id", currentNation.id);
       const tbody = document.getElementById("vassalList");
       tbody.innerHTML = "";
       (data || []).forEach(p => {
         const status = p.liberty_desire >= 50 ? "Disloyal" : "Loyal";
         tbody.insertAdjacentHTML("beforeend",
-          `<tr><td>${escapeHtml(p.subject?.name || "Unknown")}</td><td>${escapeHtml(p.pact_type)}</td><td>${Math.round(p.tribute_rate * 100)}%</td><td>${p.liberty_desire}% (${status})</td></tr>`
+          `<tr class="clickable-row" onclick="openNationDossier('${p.subject_id}', 'vassals')">
+            <td><strong>${escapeHtml(p.subject?.name || "Unknown")}</strong></td>
+            <td>${escapeHtml(p.pact_type)}</td>
+            <td>${Math.round(p.tribute_rate * 100)}%</td>
+            <td>${p.liberty_desire}% (${status})</td>
+            <td><button onclick="event.stopPropagation(); openNationDossier('${p.subject_id}', 'vassals')">View</button></td>
+          </tr>`
         );
       });
     }
