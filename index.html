@@ -28,6 +28,11 @@
     .meter-box { background: #2d3748; padding: 10px 12px; border-radius: 4px; margin-top: 10px; border-left: 4px solid #63b3ed; }
     .alert-box { background: #3b1619; padding: 10px 12px; border-radius: 4px; margin-top: 10px; border-left: 4px solid #f56565; color: #feb2b2; }
     label { font-size: 0.85rem; color: #a0aec0; margin-right: 4px; }
+    .chat-box { max-height: 320px; overflow-y: auto; background: #0d1015; border: 1px solid #2d3748; border-radius: 4px; padding: 10px; margin-top: 10px; }
+    .msg-row { padding: 6px 8px; border-bottom: 1px solid #1f2937; }
+    .msg-row:last-child { border-bottom: none; }
+    .msg-meta { font-size: 0.78rem; color: #a0aec0; }
+    .msg-tag { display: inline-block; font-size: 0.72rem; padding: 1px 6px; border-radius: 3px; background: #2d3748; color: #90cdf4; margin-left: 6px; }
   </style>
 </head>
 <body>
@@ -68,6 +73,7 @@
       <button onclick="showTab('laws')">Laws & Citizens</button>
       <button onclick="showTab('military')">Military</button>
       <button onclick="showTab('trade')">Trade</button>
+      <button onclick="showTab('messages')">Messages</button>
       <button onclick="showTab('vassals')">Vassals & Diplomacy</button>
       <button onclick="showTab('world')">World</button>
       <button onclick="signOut()">Sign Out</button>
@@ -220,6 +226,27 @@
       </table>
     </section>
 
+    <!-- MESSAGES TAB -->
+    <section id="messages" class="card hidden">
+      <div class="flex-row" style="justify-content:space-between;">
+        <h2 style="margin:0;">Diplomatic Cables & World Chat</h2>
+        <button onclick="loadMessages()">Refresh Messages</button>
+      </div>
+      <div style="margin-top:10px;">
+        <select id="msgChannelFilter" onchange="renderMessages()">
+          <option value="all">All (World + My DMs)</option>
+          <option value="world">World Dispatches Only</option>
+          <option value="dm">Private Cables Only</option>
+        </select>
+        <select id="msgRecipientSelect">
+          <option value="">World Chat (Everyone)</option>
+        </select>
+        <input type="text" id="msgInput" placeholder="Write a decree, alliance offer, or threat..." style="min-width:300px;" onkeydown="if(event.key==='Enter') sendMessage()" />
+        <button onclick="sendMessage()">Send</button>
+      </div>
+      <div id="messageFeed" class="chat-box">Loading messages...</div>
+    </section>
+
     <!-- VASSALS TAB -->
     <section id="vassals" class="card hidden">
       <h2>Subjects & Vassals</h2>
@@ -272,9 +299,17 @@
     let selectedCityId = null;
     let lawsCache = [];
     let unitsCache = [];
+    let messagesCache = [];
     let realtimeChannel = null;
 
     function setStatus(msg) { document.getElementById("status").textContent = msg; }
+    function escapeHtml(str) {
+      return String(str ?? "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
     function safeImg(url) {
       if (!url) return FALLBACK_IMG;
       const trimmed = url.trim();
@@ -305,9 +340,13 @@
     }
 
     function showTab(id) {
-      ["overview", "cities", "buildings", "laws", "military", "trade", "vassals", "world"].forEach(tab => {
+      ["overview", "cities", "buildings", "laws", "military", "trade", "messages", "vassals", "world"].forEach(tab => {
         document.getElementById(tab).classList.toggle("hidden", tab !== id);
       });
+      if (id === "messages") {
+        const box = document.getElementById("messageFeed");
+        box.scrollTop = box.scrollHeight;
+      }
     }
 
     async function signUp() {
@@ -346,6 +385,9 @@
         .on("postgres_changes", { event: "*", schema: "public", table: "diplomatic_pacts" }, async () => {
           await loadVassals();
         })
+        .on("postgres_changes", { event: "INSERT", schema: "public", table: "messages" }, async () => {
+          await loadMessages();
+        })
         .subscribe();
     }
 
@@ -358,6 +400,7 @@
       await loadOtherNations();
       await loadWorldNations();
       await loadTrades();
+      await loadMessages();
       await loadVassals();
       setStatus("Multiplayer state synced.");
     }
@@ -385,6 +428,7 @@
       await loadOtherNations();
       await loadWorldNations();
       await loadTrades();
+      await loadMessages();
       await loadVassals();
       subscribeRealtime();
     }
@@ -434,6 +478,7 @@
       renderOverview();
       await loadOtherNations();
       await loadWorldNations();
+      await loadMessages();
       setStatus(`Country renamed to "${name}".`);
     }
 
@@ -467,8 +512,8 @@
         const active = c.id === selectedCityId ? " (Selected)" : "";
         tbody.insertAdjacentHTML("beforeend",
           `<tr>
-            <td><img class="thumb" src="${safeImg(c.image_url)}" alt="${c.name}" /></td>
-            <td><strong>${c.name}</strong>${active}</td>
+            <td><img class="thumb" src="${safeImg(c.image_url)}" alt="${escapeHtml(c.name)}" /></td>
+            <td><strong>${escapeHtml(c.name)}</strong>${active}</td>
             <td>${Number(c.population).toLocaleString()}</td>
             <td>Lv.${c.infrastructure}</td>
             <td><button onclick="selectCity('${c.id}')">Select for Buildings</button></td>
@@ -481,8 +526,8 @@
       bSel.innerHTML = "";
       uSel.innerHTML = `<option value="">Field / Unassigned</option>`;
       cities.forEach(c => {
-        bSel.insertAdjacentHTML("beforeend", `<option value="${c.id}">${c.name}</option>`);
-        uSel.insertAdjacentHTML("beforeend", `<option value="${c.id}">Garrison: ${c.name}</option>`);
+        bSel.insertAdjacentHTML("beforeend", `<option value="${c.id}">${escapeHtml(c.name)}</option>`);
+        uSel.insertAdjacentHTML("beforeend", `<option value="${c.id}">Garrison: ${escapeHtml(c.name)}</option>`);
       });
       if (selectedCityId) bSel.value = selectedCityId;
 
@@ -526,12 +571,12 @@
       (data || []).forEach(b => {
         tbody.insertAdjacentHTML("beforeend",
           `<tr>
-            <td><img class="thumb" src="${safeImg(b.image_url)}" alt="${b.custom_name}" /></td>
-            <td>${b.custom_name}</td>
-            <td>${b.city?.name || "Unassigned"}</td>
-            <td>${b.type_id}</td>
+            <td><img class="thumb" src="${safeImg(b.image_url)}" alt="${escapeHtml(b.custom_name)}" /></td>
+            <td>${escapeHtml(b.custom_name)}</td>
+            <td>${escapeHtml(b.city?.name || "Unassigned")}</td>
+            <td>${escapeHtml(b.type_id)}</td>
             <td>${b.level}</td>
-            <td>${b.policy}</td>
+            <td>${escapeHtml(b.policy)}</td>
           </tr>`
         );
       });
@@ -603,11 +648,11 @@
       lawsCache.forEach(l => {
         tbody.insertAdjacentHTML("beforeend",
           `<tr>
-            <td>${l.title}</td>
-            <td>${l.category}</td>
+            <td>${escapeHtml(l.title)}</td>
+            <td>${escapeHtml(l.category)}</td>
             <td>${l.approval_impact >= 0 ? "+" : ""}${l.approval_impact}</td>
             <td>${l.unrest_impact >= 0 ? "+" : ""}${l.unrest_impact}</td>
-            <td>${l.description || ""}</td>
+            <td>${escapeHtml(l.description || "")}</td>
             <td><button class="danger" onclick="deleteLaw('${l.id}')">Repeal</button></td>
           </tr>`
         );
@@ -725,10 +770,10 @@
       unitsCache.forEach(u => {
         tbody.insertAdjacentHTML("beforeend",
           `<tr>
-            <td><img class="thumb" src="${safeImg(u.image_url)}" alt="${u.custom_name}" /></td>
-            <td>${u.custom_name}</td>
-            <td>${u.type_id}</td>
-            <td>${u.city?.name || "Field"}</td>
+            <td><img class="thumb" src="${safeImg(u.image_url)}" alt="${escapeHtml(u.custom_name)}" /></td>
+            <td>${escapeHtml(u.custom_name)}</td>
+            <td>${escapeHtml(u.type_id)}</td>
+            <td>${escapeHtml(u.city?.name || "Field")}</td>
             <td>${u.strength}%</td>
             <td><button class="danger" onclick="disbandUnit('${u.id}')">Disband (Refund)</button></td>
           </tr>`
@@ -806,12 +851,20 @@
       const { data } = await db.from("nations").select("id, name").neq("id", currentNation.id);
       const vassalSel = document.getElementById("targetNationSelect");
       const tradeSel = document.getElementById("tradePartnerSelect");
+      const msgSel = document.getElementById("msgRecipientSelect");
+      const prevMsgRecipient = msgSel.value;
+
       vassalSel.innerHTML = "";
       tradeSel.innerHTML = "";
+      msgSel.innerHTML = `<option value="">World Chat (Everyone)</option>`;
+
       (data || []).forEach(n => {
-        vassalSel.insertAdjacentHTML("beforeend", `<option value="${n.id}">${n.name}</option>`);
-        tradeSel.insertAdjacentHTML("beforeend", `<option value="${n.id}">${n.name}</option>`);
+        const safeName = escapeHtml(n.name);
+        vassalSel.insertAdjacentHTML("beforeend", `<option value="${n.id}">${safeName}</option>`);
+        tradeSel.insertAdjacentHTML("beforeend", `<option value="${n.id}">${safeName}</option>`);
+        msgSel.insertAdjacentHTML("beforeend", `<option value="${n.id}">DM: ${safeName}</option>`);
       });
+      if (prevMsgRecipient) msgSel.value = prevMsgRecipient;
     }
 
     async function loadWorldNations() {
@@ -825,15 +878,72 @@
         const you = n.id === currentNation.id ? " (You)" : "";
         tbody.insertAdjacentHTML("beforeend",
           `<tr>
-            <td><img class="thumb" src="${safeImg(n.flag_url)}" alt="${n.name}" /></td>
-            <td><strong>${n.name}</strong>${you}</td>
-            <td>${n.government}</td>
+            <td><img class="thumb" src="${safeImg(n.flag_url)}" alt="${escapeHtml(n.name)}" /></td>
+            <td><strong>${escapeHtml(n.name)}</strong>${you}</td>
+            <td>${escapeHtml(n.government)}</td>
             <td>${n.military_power}</td>
             <td>${n.stability ?? 75}%</td>
             <td>${n.unrest ?? 10}%</td>
           </tr>`
         );
       });
+    }
+
+    async function sendMessage() {
+      const input = document.getElementById("msgInput");
+      const body = input.value.trim();
+      const recipientId = document.getElementById("msgRecipientSelect").value || null;
+      if (!body) return;
+
+      const { error } = await db.from("messages").insert({
+        sender_nation_id: currentNation.id,
+        recipient_nation_id: recipientId,
+        body
+      });
+      if (error) return setStatus(error.message);
+
+      input.value = "";
+      await loadMessages();
+    }
+
+    async function loadMessages() {
+      const { data, error } = await db
+        .from("messages")
+        .select("*, sender:sender_nation_id(name), recipient:recipient_nation_id(name)")
+        .order("created_at", { ascending: true })
+        .limit(100);
+      if (error) return setStatus(error.message);
+      messagesCache = data || [];
+      renderMessages();
+    }
+
+    function renderMessages() {
+      const filter = document.getElementById("msgChannelFilter").value;
+      const box = document.getElementById("messageFeed");
+
+      const filtered = messagesCache.filter(m => {
+        if (filter === "world") return m.recipient_nation_id === null;
+        if (filter === "dm") return m.recipient_nation_id !== null;
+        return true;
+      });
+
+      if (filtered.length === 0) {
+        box.innerHTML = `<div class="msg-meta">No messages in this channel yet.</div>`;
+        return;
+      }
+
+      box.innerHTML = filtered.map(m => {
+        const sender = escapeHtml(m.sender?.name || "Unknown");
+        const isDm = m.recipient_nation_id !== null;
+        const recipient = escapeHtml(m.recipient?.name || "Unknown");
+        const tag = isDm ? `<span class="msg-tag">DM → ${recipient}</span>` : `<span class="msg-tag">WORLD</span>`;
+        const time = new Date(m.created_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+        return `<div class="msg-row">
+          <div class="msg-meta"><strong>${sender}</strong>${tag} · ${time}</div>
+          <div>${escapeHtml(m.body)}</div>
+        </div>`;
+      }).join("");
+      box.scrollTop = box.scrollHeight;
     }
 
     async function sendTradeOffer() {
@@ -893,14 +1003,14 @@
             ? `<button class="success" onclick="acceptTrade('${t.id}')">Accept</button> <button class="danger" onclick="updateTradeStatus('${t.id}', 'declined')">Decline</button>`
             : "—";
           incomingBody.insertAdjacentHTML("beforeend",
-            `<tr><td>${t.sender?.name || "Unknown"}</td><td>${offerText}</td><td>${reqText}</td><td>${t.status}</td><td>${actions}</td></tr>`
+            `<tr><td>${escapeHtml(t.sender?.name || "Unknown")}</td><td>${offerText}</td><td>${reqText}</td><td>${t.status}</td><td>${actions}</td></tr>`
           );
         } else {
           const actions = t.status === "pending"
             ? `<button class="danger" onclick="updateTradeStatus('${t.id}', 'cancelled')">Cancel</button>`
             : "—";
           outgoingBody.insertAdjacentHTML("beforeend",
-            `<tr><td>${t.receiver?.name || "Unknown"}</td><td>${offerText}</td><td>${reqText}</td><td>${t.status}</td><td>${actions}</td></tr>`
+            `<tr><td>${escapeHtml(t.receiver?.name || "Unknown")}</td><td>${offerText}</td><td>${reqText}</td><td>${t.status}</td><td>${actions}</td></tr>`
           );
         }
       });
@@ -951,7 +1061,7 @@
       (data || []).forEach(p => {
         const status = p.liberty_desire >= 50 ? "Disloyal" : "Loyal";
         tbody.insertAdjacentHTML("beforeend",
-          `<tr><td>${p.subject?.name || "Unknown"}</td><td>${p.pact_type}</td><td>${Math.round(p.tribute_rate * 100)}%</td><td>${p.liberty_desire}% (${status})</td></tr>`
+          `<tr><td>${escapeHtml(p.subject?.name || "Unknown")}</td><td>${escapeHtml(p.pact_type)}</td><td>${Math.round(p.tribute_rate * 100)}%</td><td>${p.liberty_desire}% (${status})</td></tr>`
         );
       });
     }
