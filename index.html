@@ -63,6 +63,8 @@
     .stat-pill { background: #0b0f14; border: 1px solid var(--border); border-radius: 4px; padding: 10px; }
     .stat-pill span { display: block; font-size: 0.74rem; color: var(--muted); text-transform: uppercase; }
     .stat-pill strong { font-size: 1.05rem; color: #f8fafc; }
+    .pos { color: #4ade80; }
+    .neg { color: #f87171; }
     .action-panel { display: grid; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); gap: 12px; margin-top: 14px; }
     .action-box { background: #0b0f14; border: 1px solid var(--border); border-radius: 5px; padding: 12px; }
     .action-box h4 { margin: 0 0 8px 0; font-size: 0.86rem; color: #cbd5e1; text-transform: uppercase; letter-spacing: 0.4px; }
@@ -106,6 +108,7 @@
   <div id="gameUI" class="hidden">
     <nav>
       <button onclick="showTab('overview')">Overview</button>
+      <button onclick="showTab('economy')">Economy</button>
       <button onclick="showTab('cities')">Cities</button>
       <button onclick="showTab('buildings')">Buildings</button>
       <button onclick="showTab('laws')">Laws & Citizens</button>
@@ -157,6 +160,32 @@
       <div id="citizenBox" class="meter-box">
         <strong>AI Citizens Report:</strong> <span id="citizenReport">Loading...</span>
       </div>
+    </section>
+
+    <!-- ECONOMY TAB -->
+    <section id="economy" class="card hidden">
+      <div class="flex-row" style="justify-content:space-between;">
+        <div>
+          <h2 style="margin:0;">National Treasury & Budget</h2>
+          <p id="econSubtitle" class="msg-meta" style="margin:4px 0 0 0;">Live projection per game tick.</p>
+        </div>
+        <div class="flex-row" style="gap:6px;">
+          <button class="success" onclick="collectBudgetTick()">Collect 1 Tick</button>
+          <button class="secondary" onclick="refreshEconomy()">Recalculate</button>
+        </div>
+      </div>
+
+      <div class="dossier-grid">
+        <div class="stat-pill"><span>Gross Revenue</span><strong id="econRevenue" class="pos">$0</strong></div>
+        <div class="stat-pill"><span>Total Expenses</span><strong id="econExpenses" class="neg">$0</strong></div>
+        <div class="stat-pill"><span>Net / Tick</span><strong id="econNet">$0</strong></div>
+        <div class="stat-pill"><span>Manpower / Tick</span><strong id="econManpower">+0</strong></div>
+      </div>
+
+      <table>
+        <thead><tr><th>Line Item</th><th>Category</th><th>Basis</th><th>Impact / Tick</th></tr></thead>
+        <tbody id="econBreakdownBody"></tbody>
+      </table>
     </section>
 
     <!-- CITIES TAB -->
@@ -435,12 +464,17 @@
     const BUCKET = "game-images";
     const FALLBACK_IMG = "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='120' height='72'><rect width='120' height='72' fill='%231e293b'/><text x='60' y='40' fill='%2394a3b8' font-size='11' text-anchor='middle' font-family='sans-serif'>NO IMAGE</text></svg>";
     const FALLBACK_PORTRAIT = "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='88' height='104'><rect width='88' height='104' fill='%231e293b'/><circle cx='44' cy='38' r='16' fill='%23475569'/><path d='M16 94c0-16 12-28 28-28s28 12 28 28' fill='%23475569'/></svg>";
-    const BUILDING_COSTS = { factory: 1000, barracks: 1200, port: 2500, foundry: 3000 };
+    const BUILDING_SPECS = {
+      factory: { cost: 1000, income: 150, mp: 0, upkeep: 35 },
+      barracks: { cost: 1200, income: -20, mp: 100, upkeep: 50 },
+      port: { cost: 2500, income: 400, mp: 0, upkeep: 80 },
+      foundry: { cost: 3000, income: 300, mp: 0, upkeep: 110 }
+    };
     const UNIT_SPECS = {
-      infantry: { cost: 500, mp: 100, power: 25 },
-      cavalry: { cost: 900, mp: 80, power: 35 },
-      artillery: { cost: 1400, mp: 60, power: 45 },
-      armour: { cost: 2500, mp: 50, power: 60 }
+      infantry: { cost: 500, mp: 100, power: 25, upkeep: 45 },
+      cavalry: { cost: 900, mp: 80, power: 35, upkeep: 80 },
+      artillery: { cost: 1400, mp: 60, power: 45, upkeep: 130 },
+      armour: { cost: 2500, mp: 50, power: 60, upkeep: 220 }
     };
     const GOVERNMENT_TYPES = [
       "Presidential Republic", "Republic", "Parliamentary Republic", "Semi-Presidential Republic",
@@ -484,6 +518,8 @@
     let currentNation = null;
     let allNationsCache = [];
     let cities = [];
+    let buildingsCache = [];
+    let vassalsCache = [];
     let selectedCityId = null;
     let lawsCache = [];
     let unitsCache = [];
@@ -492,6 +528,7 @@
     let realtimeChannel = null;
     let lastListTab = "world";
     let dossierNationId = null;
+    let lastEconomySummary = { revenue: 0, expenses: 0, net: 0, manpower: 0 };
 
     function setStatus(msg) { document.getElementById("status").textContent = msg; }
     function escapeHtml(str) {
@@ -502,6 +539,10 @@
       return /^https?:\/\//i.test(url.trim()) ? url.trim() : fallback;
     }
     function formatMod(n) { return `${n >= 0 ? "+" : ""}${n}`; }
+    function formatMoney(n) {
+      const sign = n < 0 ? "-" : "";
+      return `${sign}$${Math.abs(Math.round(n)).toLocaleString()}`;
+    }
     function populateSelects() {
       const govHtml = GOVERNMENT_TYPES.map(g => `<option value="${escapeHtml(g)}">${escapeHtml(g)}</option>`).join("");
       document.getElementById("govType").innerHTML = govHtml;
@@ -567,9 +608,10 @@
 
     function showTab(id) {
       if (id === "world" || id === "vassals") lastListTab = id;
-      ["overview", "cities", "buildings", "laws", "military", "trade", "messages", "vassals", "world", "dossier"].forEach(tab => {
+      ["overview", "economy", "cities", "buildings", "laws", "military", "trade", "messages", "vassals", "world", "dossier"].forEach(tab => {
         document.getElementById(tab).classList.toggle("hidden", tab !== id);
       });
+      if (id === "economy") renderEconomy();
       if (id === "messages") {
         const box = document.getElementById("messageFeed");
         box.scrollTop = box.scrollHeight;
@@ -610,510 +652,67 @@
       await loadWorldNations();
       await loadDiploActions();
       renderOverview();
+      renderEconomy();
       await loadTrades();
       await loadMessages();
       await loadVassals();
       setStatus("World state synced.");
     }
 
-    async function loadGame() {
-      document.getElementById("authCard").classList.add("hidden");
-      const { data: nations } = await db.from("nations").select("*").eq("user_id", currentUser.id).limit(1);
-      if (!nations || nations.length === 0) {
-        document.getElementById("createNationCard").classList.remove("hidden");
-        setStatus(`Signed in as ${currentUser.email}. Found your nation to begin.`);
-        return;
-      }
-      currentNation = nations[0];
-      document.getElementById("createNationCard").classList.add("hidden");
-      document.getElementById("gameUI").classList.remove("hidden");
-      setStatus(`Signed in as ${currentUser.email}`);
-
-      await loadWorldNations();
-      await loadDiploActions();
-      renderOverview();
-      await loadCities();
-      await loadBuildings();
-      await loadLaws();
-      await loadUnits();
-      await loadTrades();
-      await loadMessages();
-      await loadVassals();
-      subscribeRealtime();
+    async function refreshEconomy() {
+      await Promise.all([loadCities(), loadBuildings(), loadLaws(), loadUnits(), loadVassals()]);
+      renderEconomy();
+      setStatus("Economy projections recalculated.");
     }
 
-    async function createNation() {
-      const name = document.getElementById("nationName").value.trim();
-      const leader_name = document.getElementById("leaderNameSetup").value.trim() || "Head of State";
-      const government = document.getElementById("govType").value;
-      const ideology = document.getElementById("ideologyType").value;
-      const description = document.getElementById("nationDescSetup").value.trim() || "A rising sovereign power on the world stage.";
-      if (!name) return setStatus("Enter a nation name.");
-      const flag_url = await uploadImage("nationFlagFile", "flags");
-      const leader_portrait_url = await uploadImage("leaderPortraitSetup", "leaders");
-      const { error } = await db.from("nations").insert({
-        user_id: currentUser.id, name, leader_name, leader_portrait_url, government, ideology, description, flag_url
-      });
-      if (error) return setStatus(error.message);
-      await loadGame();
-    }
-
-    function renderOverview() {
+    function computeEconomy() {
       const ideology = currentNation.ideology || "Liberalism";
-      const mod = IDEOLOGIES[ideology];
-      const leaderName = currentNation.leader_name || "Head of State";
-      document.getElementById("flagPreview").src = safeImg(currentNation.flag_url);
-      document.getElementById("leaderPreview").src = safeImg(currentNation.leader_portrait_url, FALLBACK_PORTRAIT);
-      document.getElementById("editNationName").value = currentNation.name || "";
-      document.getElementById("editLeaderName").value = leaderName;
-      document.getElementById("editGovType").value = currentNation.government || "Presidential Republic";
-      document.getElementById("editIdeologyType").value = ideology;
-      updateIdeologyHint("editIdeologyType", "editIdeologyHint");
-      document.getElementById("editNationDesc").value = currentNation.description || "";
-      document.getElementById("nationTitle").textContent = `${currentNation.name} (${currentNation.government})`;
-      document.getElementById("overviewLeader").innerHTML = `Leader: <strong>${escapeHtml(leaderName)}</strong>`;
-      document.getElementById("nationStats").innerHTML =
-        `Cash: <strong>$${Number(currentNation.cash).toLocaleString()}</strong> | ` +
-        `Manpower: <strong>${Number(currentNation.manpower).toLocaleString()}</strong> | ` +
-        `Military: <strong>${currentNation.military_power}</strong> | ` +
-        `Stability: <strong>${currentNation.stability ?? 75}%</strong> | ` +
-        `Approval: <strong>${currentNation.citizen_approval ?? 70}%</strong> | ` +
-        `Unrest: <strong>${currentNation.unrest ?? 10}%</strong>`;
-      document.getElementById("overviewIdeology").textContent = mod
-        ? `Ideology: ${ideology} (${mod.alignment}) · Income x${mod.inc.toFixed(2)} · Military x${mod.mil.toFixed(2)}`
-        : `Ideology: ${ideology}`;
-      renderAllyChips(currentNation.id, "overviewAllies");
-      const box = document.getElementById("citizenBox");
-      box.className = (currentNation.unrest ?? 0) >= 70 ? "alert-box" : "meter-box";
-      document.getElementById("citizenReport").textContent = currentNation.last_citizen_report || "Citizens are calm.";
-    }
+      const mod = IDEOLOGIES[ideology] || { inc: 1.0 };
+      const stability = Number(currentNation.stability ?? 75);
+      const approval = Number(currentNation.citizen_approval ?? 70);
+      const unrest = Number(currentNation.unrest ?? 10);
 
-    async function updateNationDetails() {
-      const name = document.getElementById("editNationName").value.trim();
-      const leader_name = document.getElementById("editLeaderName").value.trim() || "Head of State";
-      const government = document.getElementById("editGovType").value;
-      const ideology = document.getElementById("editIdeologyType").value;
-      const description = document.getElementById("editNationDesc").value.trim();
-      if (!name) return setStatus("Country name cannot be empty.");
-      const { data, error } = await db.from("nations").update({ name, leader_name, government, ideology, description }).eq("id", currentNation.id).select().single();
-      if (error) return setStatus(error.message);
-      currentNation = data;
-      await loadWorldNations();
-      renderOverview();
-      setStatus(`Saved info for "${name}".`);
-    }
+      const popTotal = cities.reduce((sum, c) => sum + (Number(c.population) || 0), 0);
+      const taxFactor = Math.max(0.4, (stability + approval) / 145);
+      const baseTax = Math.round((Number(currentNation.income_per_tick) || 500) * 0.6 + (popTotal / 1000) * 12 * taxFactor);
 
-    async function updateFlag() {
-      const flag_url = await uploadImage("flagFileInput", "flags");
-      if (!flag_url) return setStatus("Select an image file first.");
-      const { data, error } = await db.from("nations").update({ flag_url }).eq("id", currentNation.id).select().single();
-      if (error) return setStatus(error.message);
-      currentNation = data;
-      await loadWorldNations();
-      renderOverview();
-      setStatus("Flag updated.");
-    }
-
-    async function updateLeaderPortrait() {
-      const leader_portrait_url = await uploadImage("leaderPortraitInput", "leaders");
-      if (!leader_portrait_url) return setStatus("Select a portrait image first.");
-      const { data, error } = await db.from("nations").update({ leader_portrait_url }).eq("id", currentNation.id).select().single();
-      if (error) return setStatus(error.message);
-      currentNation = data;
-      await loadWorldNations();
-      renderOverview();
-      setStatus("Leader portrait updated.");
-    }
-
-    async function loadCities() {
-      const { data } = await db.from("cities").select("*").eq("nation_id", currentNation.id).order("created_at");
-      cities = data || [];
-      if (!selectedCityId && cities.length > 0) selectedCityId = cities[0].id;
-      if (selectedCityId && !cities.some(c => c.id === selectedCityId)) selectedCityId = cities[0]?.id || null;
-      document.getElementById("cityList").innerHTML = cities.map(c =>
-        `<tr><td><img class="thumb" src="${safeImg(c.image_url)}" /></td><td><strong>${escapeHtml(c.name)}</strong>${c.id === selectedCityId ? " (Selected)" : ""}</td><td>${Number(c.population).toLocaleString()}</td><td>Lv.${c.infrastructure}</td><td><button onclick="selectCity('${c.id}')">Select</button></td></tr>`
-      ).join("");
-      const bSel = document.getElementById("bCitySelect"), uSel = document.getElementById("uCitySelect");
-      bSel.innerHTML = "";
-      uSel.innerHTML = `<option value="">Field / Unassigned</option>`;
-      cities.forEach(c => {
-        bSel.insertAdjacentHTML("beforeend", `<option value="${c.id}">${escapeHtml(c.name)}</option>`);
-        uSel.insertAdjacentHTML("beforeend", `<option value="${c.id}">Garrison: ${escapeHtml(c.name)}</option>`);
+      let buildingOutput = 0;
+      let buildingMaintenance = 0;
+      let manpowerTick = 15;
+      buildingsCache.forEach(b => {
+        const spec = BUILDING_SPECS[b.type_id] || { income: 100, mp: 0, upkeep: 30 };
+        const lvl = Number(b.level) || 1;
+        const policyMult = b.policy === "Forced Overtime" ? 1.25 : b.policy === "State Subsidized" ? 1.1 : 1.0;
+        buildingOutput += spec.income * lvl * policyMult;
+        buildingMaintenance += spec.upkeep * lvl * (b.policy === "Forced Overtime" ? 1.2 : 1.0);
+        manpowerTick += spec.mp * lvl;
       });
-      if (selectedCityId) bSel.value = selectedCityId;
-      document.getElementById("cityLockNotice").textContent = cities.length ? `Building inside city: ${(cities.find(c => c.id === selectedCityId) || cities[0]).name}` : "Create a city first.";
-      document.getElementById("buildBtn").disabled = cities.length === 0;
-    }
-    function selectCity(id) { selectedCityId = id; loadCities(); showTab("buildings"); }
-    async function createCity() {
-      const name = document.getElementById("cityName").value.trim();
-      if (!name) return setStatus("Enter a city name.");
-      const image_url = await uploadImage("cityImgFile", "cities");
-      const { data, error } = await db.from("cities").insert({ nation_id: currentNation.id, name, image_url }).select().single();
-      if (error) return setStatus(error.message);
-      selectedCityId = data.id; document.getElementById("cityName").value = ""; await loadCities(); setStatus(`City "${name}" founded.`);
-    }
 
-    async function loadBuildings() {
-      const { data } = await db.from("player_buildings").select("*, city:city_id(name)").eq("nation_id", currentNation.id);
-      document.getElementById("buildingList").innerHTML = (data || []).map(b =>
-        `<tr><td><img class="thumb" src="${safeImg(b.image_url)}" /></td><td>${escapeHtml(b.custom_name)}</td><td>${escapeHtml(b.city?.name || "Unassigned")}</td><td>${escapeHtml(b.type_id)}</td><td>${b.level}</td><td>${escapeHtml(b.policy)}</td></tr>`
-      ).join("");
-    }
-    async function addBuilding() {
-      const city_id = document.getElementById("bCitySelect").value;
-      if (!city_id) return setStatus("Create a city first.");
-      const type_id = document.getElementById("bType").value;
-      const custom_name = document.getElementById("bName").value.trim() || "Unnamed Facility";
-      const policy = document.getElementById("bPolicy").value;
-      const cost = BUILDING_COSTS[type_id] || 1000;
-      if (Number(currentNation.cash) < cost) return setStatus(`Need $${cost.toLocaleString()}.`);
-      const image_url = await uploadImage("bImgFile", "buildings");
-      const { error } = await db.from("player_buildings").insert({ nation_id: currentNation.id, city_id, type_id, custom_name, image_url, policy, level: 1 });
-      if (error) return setStatus(error.message);
-      const { data: updated } = await db.from("nations").update({ cash: Number(currentNation.cash) - cost }).eq("id", currentNation.id).select().single();
-      if (updated) { currentNation = updated; renderOverview(); }
-      document.getElementById("bName").value = ""; await loadBuildings(); setStatus(`Built "${custom_name}".`);
-    }
-
-    function judgeLaw(title, category, desc) {
-      const text = `${title} ${category} ${desc}`.toLowerCase();
-      let approval = 0, unrest = 0;
-      ["tax","forced","martial","conscription","curfew","ban","seize","draft","austerity"].forEach(w => { if (text.includes(w)) { approval -= 8; unrest += 10; } });
-      ["welfare","school","holiday","rights","subsidy","festival","relief","wage","reform"].forEach(w => { if (text.includes(w)) { approval += 8; unrest -= 7; } });
-      approval = Math.max(-35, Math.min(25, approval || -2));
-      unrest = Math.max(-25, Math.min(40, unrest || 4));
-      return { approval, unrest, verdict: unrest >= 15 ? `Citizens are furious over "${title}".` : approval >= 5 ? `Citizens welcomed "${title}".` : `Citizens are divided over "${title}".` };
-    }
-    async function loadLaws() {
-      const { data } = await db.from("laws").select("*").eq("nation_id", currentNation.id).order("passed_at", { ascending: false });
-      lawsCache = data || [];
-      document.getElementById("lawList").innerHTML = lawsCache.map(l =>
-        `<tr><td>${escapeHtml(l.title)}</td><td>${escapeHtml(l.category)}</td><td>${l.approval_impact >= 0 ? "+" : ""}${l.approval_impact}</td><td>${l.unrest_impact >= 0 ? "+" : ""}${l.unrest_impact}</td><td>${escapeHtml(l.description || "")}</td><td><button class="danger" onclick="deleteLaw('${l.id}')">Repeal</button></td></tr>`
-      ).join("");
-    }
-    async function passLaw() {
-      const title = document.getElementById("lawTitle").value.trim(), category = document.getElementById("lawCategory").value, description = document.getElementById("lawDesc").value.trim();
-      if (!title) return setStatus("Enter a law title.");
-      const { approval, unrest, verdict } = judgeLaw(title, category, description);
-      const { error } = await db.from("laws").insert({ nation_id: currentNation.id, title, category, description, approval_impact: approval, unrest_impact: unrest });
-      if (error) return setStatus(error.message);
-      const { data: updated } = await db.from("nations").update({
-        citizen_approval: Math.max(0, Math.min(100, (currentNation.citizen_approval ?? 70) + approval)),
-        unrest: Math.max(0, Math.min(100, (currentNation.unrest ?? 10) + unrest)),
-        stability: Math.max(0, Math.min(100, (currentNation.stability ?? 75) - Math.floor(unrest / 2))),
-        last_citizen_report: verdict
-      }).eq("id", currentNation.id).select().single();
-      if (updated) { currentNation = updated; renderOverview(); }
-      document.getElementById("lawTitle").value = ""; document.getElementById("lawDesc").value = "";
-      await loadLaws(); setStatus(verdict);
-    }
-    async function deleteLaw(lawId) {
-      const law = lawsCache.find(l => l.id === lawId);
-      await db.from("laws").delete().eq("id", lawId).eq("nation_id", currentNation.id);
-      const { data: updated } = await db.from("nations").update({
-        citizen_approval: Math.max(0, Math.min(100, (currentNation.citizen_approval ?? 70) - (Number(law?.approval_impact) || 0))),
-        unrest: Math.max(0, Math.min(100, (currentNation.unrest ?? 10) - (Number(law?.unrest_impact) || 0)))
-      }).eq("id", currentNation.id).select().single();
-      if (updated) { currentNation = updated; renderOverview(); }
-      await loadLaws(); setStatus("Law repealed.");
-    }
-    async function suppressUnrest() {
-      if (Number(currentNation.cash) < 2000) return setStatus("Need $2,000.");
-      const { data: updated } = await db.from("nations").update({ cash: Number(currentNation.cash) - 2000, unrest: Math.max(0, (currentNation.unrest ?? 10) - 20) }).eq("id", currentNation.id).select().single();
-      if (updated) { currentNation = updated; renderOverview(); }
-      setStatus("Unrest reduced by 20%.");
-    }
-
-    async function loadUnits() {
-      const { data } = await db.from("military_units").select("*, city:city_id(name)").eq("nation_id", currentNation.id).order("created_at", { ascending: false });
-      unitsCache = data || [];
-      document.getElementById("unitList").innerHTML = unitsCache.map(u =>
-        `<tr><td><img class="thumb" src="${safeImg(u.image_url)}" /></td><td>${escapeHtml(u.custom_name)}</td><td>${escapeHtml(u.type_id)}</td><td>${escapeHtml(u.city?.name || "Field")}</td><td>${u.strength}%</td><td><button class="danger" onclick="disbandUnit('${u.id}')">Disband</button></td></tr>`
-      ).join("");
-      const volSel = document.getElementById("volunteerUnitSelect");
-      volSel.innerHTML = `<option value="">Expeditionary Advisors (No unit transfer)</option>` +
-        unitsCache.map(u => `<option value="${escapeHtml(u.custom_name)}">${escapeHtml(u.custom_name)} (${escapeHtml(u.type_id)})</option>`).join("");
-    }
-    async function raiseUnit() {
-      const type_id = document.getElementById("uType").value, city_id = document.getElementById("uCitySelect").value || null, custom_name = document.getElementById("uName").value.trim() || "Unnamed Formation";
-      const spec = UNIT_SPECS[type_id] || { cost: 500, mp: 100, power: 25 };
-      if (Number(currentNation.cash) < spec.cost || Number(currentNation.manpower) < spec.mp) return setStatus(`Need $${spec.cost} & ${spec.mp} MP.`);
-      const image_url = await uploadImage("uImgFile", "units");
-      const { error } = await db.from("military_units").insert({ nation_id: currentNation.id, city_id, type_id, custom_name, image_url, strength: 100 });
-      if (error) return setStatus(error.message);
-      const { data: updated } = await db.from("nations").update({ cash: Number(currentNation.cash) - spec.cost, manpower: Number(currentNation.manpower) - spec.mp, military_power: Number(currentNation.military_power) + spec.power }).eq("id", currentNation.id).select().single();
-      if (updated) { currentNation = updated; renderOverview(); }
-      document.getElementById("uName").value = ""; await loadUnits(); setStatus(`Raised "${custom_name}".`);
-    }
-    async function disbandUnit(unitId) {
-      const u = unitsCache.find(x => x.id === unitId); if (!u) return;
-      const spec = UNIT_SPECS[u.type_id] || { cost: 500, mp: 100, power: 25 };
-      await db.from("military_units").delete().eq("id", unitId).eq("nation_id", currentNation.id);
-      const { data: updated } = await db.from("nations").update({ cash: Number(currentNation.cash) + Math.round(spec.cost * 0.5), manpower: Number(currentNation.manpower) + Math.round(spec.mp * 0.5), military_power: Math.max(0, Number(currentNation.military_power) - spec.power) }).eq("id", currentNation.id).select().single();
-      if (updated) { currentNation = updated; renderOverview(); }
-      await loadUnits(); setStatus(`Disbanded "${u.custom_name}".`);
-    }
-
-    async function loadWorldNations() {
-      const { data } = await db.from("nations").select("*").order("military_power", { ascending: false });
-      allNationsCache = data || [];
-      const others = allNationsCache.filter(n => n.id !== currentNation.id);
-
-      const vassalSel = document.getElementById("targetNationSelect");
-      const tradeSel = document.getElementById("tradePartnerSelect");
-      const msgSel = document.getElementById("msgRecipientSelect");
-      const prevMsg = msgSel.value;
-
-      vassalSel.innerHTML = others.map(n => `<option value="${n.id}">${escapeHtml(n.name)}</option>`).join("");
-      tradeSel.innerHTML = others.map(n => `<option value="${n.id}">${escapeHtml(n.name)}</option>`).join("");
-      msgSel.innerHTML = `<option value="">World Chat (Everyone)</option>` + others.map(n => `<option value="${n.id}">DM: ${escapeHtml(n.name)}</option>`).join("");
-      if (prevMsg) msgSel.value = prevMsg;
-
-      document.getElementById("worldList").innerHTML = allNationsCache.map(n =>
-        `<tr class="clickable-row" onclick="openNationDossier('${n.id}', 'world')">
-          <td><img class="thumb" src="${safeImg(n.flag_url)}" /></td>
-          <td><strong>${escapeHtml(n.name)}</strong>${n.id === currentNation.id ? " (You)" : ""}</td>
-          <td>${escapeHtml(n.leader_name || "Head of State")}</td>
-          <td>${escapeHtml(n.government)}</td>
-          <td>${escapeHtml(n.ideology || "Liberalism")}</td>
-          <td>${n.military_power}</td>
-          <td>${n.stability ?? 75}%</td>
-          <td>${n.unrest ?? 10}%</td>
-          <td><button onclick="event.stopPropagation(); openNationDossier('${n.id}', 'world')">View</button></td>
-        </tr>`
-      ).join("");
-    }
-
-    async function loadDiploActions() {
-      const { data } = await db.from("diplomatic_actions").select("*").order("created_at", { ascending: false });
-      diploActionsCache = data || [];
-      renderDiploActionsTable();
-      renderAllyChips(currentNation.id, "overviewAllies");
-      if (dossierNationId) {
-        renderAllyChips(dossierNationId, "dossierAllies");
-        renderDossierRelations(dossierNationId);
-      }
-    }
-
-    function renderDiploActionsTable() {
-      const mine = diploActionsCache.filter(a => a.sender_nation_id === currentNation.id || a.target_nation_id === currentNation.id);
-      const tbody = document.getElementById("diploActionsList");
-      if (!mine.length) {
-        tbody.innerHTML = `<tr><td colspan="7" class="msg-meta">No diplomatic or military actions yet.</td></tr>`;
-        return;
-      }
-      tbody.innerHTML = mine.map(a => {
-        const sender = escapeHtml(nationById(a.sender_nation_id)?.name || "Unknown");
-        const target = escapeHtml(nationById(a.target_nation_id)?.name || "Unknown");
-        const isIncomingPending = a.target_nation_id === currentNation.id && a.status === "pending";
-        const canCancel = (a.sender_nation_id === currentNation.id || a.target_nation_id === currentNation.id) && (a.status === "pending" || a.status === "active");
-        let btns = "—";
-        if (isIncomingPending) {
-          btns = `<button class="success" onclick="respondDiploAction('${a.id}', 'active')">Accept</button> <button class="danger" onclick="respondDiploAction('${a.id}', 'rejected')">Reject</button>`;
-        } else if (canCancel) {
-          btns = `<button class="secondary" onclick="deleteDiploAction('${a.id}')">Revoke</button>`;
-        }
-        return `<tr>
-          <td><strong>${sender}</strong></td>
-          <td><strong>${target}</strong></td>
-          <td>${escapeHtml(a.category)}</td>
-          <td>${escapeHtml(ACTION_LABELS[a.action_type] || a.action_type)}</td>
-          <td>${escapeHtml(a.details || "—")}</td>
-          <td>${statusBadge(a.action_type, a.status)}</td>
-          <td>${btns}</td>
-        </tr>`;
-      }).join("");
-    }
-
-    async function sendDiploAction(category, action_type, details = null) {
-      if (!dossierNationId || dossierNationId === currentNation.id) return;
-      const instant = action_type === "declare_war" || action_type === "justify_war" || action_type === "improve_relations";
-      const status = instant ? "active" : "pending";
-      const defaultDetails = {
-        ally: "Proposed mutual defence alliance",
-        improve_relations: "Envoys dispatched (+Relations)",
-        nap: "Proposed Non-Aggression Pact",
-        justify_war: "Fabricating war justification",
-        declare_war: "Formal declaration of war"
-      };
-      const { error } = await db.from("diplomatic_actions").insert({
-        sender_nation_id: currentNation.id,
-        target_nation_id: dossierNationId,
-        category,
-        action_type,
-        status,
-        details: details || defaultDetails[action_type] || ""
+      let vassalTribute = 0;
+      vassalsCache.forEach(p => {
+        const rate = Number(p.tribute_rate) || 0;
+        if (rate > 0) vassalTribute += Math.round(500 * rate);
       });
-      if (error) return setStatus(error.message);
-      await loadDiploActions();
-      setStatus(`${ACTION_LABELS[action_type] || action_type} sent.`);
-    }
 
-    async function sendVolunteers() {
-      const unitName = document.getElementById("volunteerUnitSelect").value;
-      const details = unitName ? `Sending volunteer regiment: ${unitName}` : "Sending expeditionary advisors";
-      await sendDiploAction("military", "send_volunteers", details);
-    }
+      const rawRevenue = Math.max(0, baseTax) + Math.max(0, buildingOutput) + vassalTribute;
+      const ideologyBonus = Math.round(rawRevenue * (mod.inc - 1));
+      const revenue = Math.max(0, Math.round(rawRevenue + ideologyBonus));
 
-    async function respondDiploAction(id, status) {
-      const { error } = await db.from("diplomatic_actions").update({ status }).eq("id", id);
-      if (error) return setStatus(error.message);
-      await loadDiploActions();
-      setStatus(`Diplomatic action marked ${status}.`);
-    }
-
-    async function deleteDiploAction(id) {
-      const { error } = await db.from("diplomatic_actions").delete().eq("id", id);
-      if (error) return setStatus(error.message);
-      await loadDiploActions();
-      setStatus("Diplomatic action revoked.");
-    }
-
-    function renderDossierRelations(nationId) {
-      const list = diploActionsCache.filter(a => a.sender_nation_id === nationId || a.target_nation_id === nationId);
-      const tbody = document.getElementById("dossierRelations");
-      if (!list.length) {
-        tbody.innerHTML = `<tr><td colspan="5" class="msg-meta">No active treaties or conflicts.</td></tr>`;
-        return;
-      }
-      tbody.innerHTML = list.map(a => {
-        const s = escapeHtml(nationById(a.sender_nation_id)?.name || "Unknown");
-        const t = escapeHtml(nationById(a.target_nation_id)?.name || "Unknown");
-        return `<tr><td>${s} → ${t}</td><td>${escapeHtml(a.category)}</td><td>${escapeHtml(ACTION_LABELS[a.action_type] || a.action_type)}</td><td>${escapeHtml(a.details || "—")}</td><td>${statusBadge(a.action_type, a.status)}</td></tr>`;
-      }).join("");
-    }
-
-    function viewSelectedDiplomacyTarget() {
-      const id = document.getElementById("targetNationSelect").value;
-      if (!id) return setStatus("No other nations yet.");
-      openNationDossier(id, "vassals");
-    }
-
-    async function openNationDossier(nationId, fromTab = "world") {
-      lastListTab = fromTab;
-      dossierNationId = nationId;
-      setStatus("Loading diplomatic dossier...");
-
-      const [nationRes, unitsRes, buildingsRes, lawsRes] = await Promise.all([
-        db.from("nations").select("*").eq("id", nationId).single(),
-        db.from("military_units").select("*, city:city_id(name)").eq("nation_id", nationId).order("created_at", { ascending: false }),
-        db.from("player_buildings").select("*, city:city_id(name)").eq("nation_id", nationId),
-        db.from("laws").select("*").eq("nation_id", nationId).order("passed_at", { ascending: false })
-      ]);
-
-      if (nationRes.error || !nationRes.data) return setStatus("Could not load dossier.");
-      const n = nationRes.data, isSelf = n.id === currentNation.id;
-      const ideology = n.ideology || "Liberalism";
-      const mod = IDEOLOGIES[ideology];
-
-      document.getElementById("dossierFlag").src = safeImg(n.flag_url);
-      document.getElementById("dossierLeaderImg").src = safeImg(n.leader_portrait_url, FALLBACK_PORTRAIT);
-      document.getElementById("dossierLeaderName").textContent = n.leader_name || "Head of State";
-      document.getElementById("dossierName").textContent = n.name + (isSelf ? " (You)" : "");
-      document.getElementById("dossierGov").textContent =
-        `Government: ${n.government} · Ideology: ${ideology}${mod ? ` (${mod.alignment})` : ""}`;
-      document.getElementById("dossierDesc").textContent = n.description || "No public description provided.";
-      document.getElementById("dossierCash").textContent = `$${Number(n.cash || 0).toLocaleString()}`;
-      document.getElementById("dossierManpower").textContent = Number(n.manpower || 0).toLocaleString();
-      document.getElementById("dossierMilPower").textContent = n.military_power ?? 0;
-      document.getElementById("dossierStability").textContent = `${n.stability ?? 75}%`;
-      document.getElementById("dossierUnrest").textContent = `${n.unrest ?? 10}%`;
-
-      document.getElementById("dossierMessageBtn").classList.toggle("hidden", isSelf);
-      document.getElementById("dossierTradeBtn").classList.toggle("hidden", isSelf);
-      document.getElementById("dossierActionsPanel").classList.toggle("hidden", isSelf);
-
-      renderAllyChips(n.id, "dossierAllies");
-      renderDossierRelations(n.id);
-
-      document.getElementById("dossierUnits").innerHTML = (unitsRes.data || []).length
-        ? unitsRes.data.map(u => `<tr><td><img class="thumb" src="${safeImg(u.image_url)}" /></td><td>${escapeHtml(u.custom_name)}</td><td>${escapeHtml(u.type_id)}</td><td>${escapeHtml(u.city?.name || "Field")}</td><td>${u.strength}%</td></tr>`).join("")
-        : `<tr><td colspan="5" class="msg-meta">No military regiments raised.</td></tr>`;
-
-      document.getElementById("dossierBuildings").innerHTML = (buildingsRes.data || []).length
-        ? buildingsRes.data.map(b => `<tr><td><img class="thumb" src="${safeImg(b.image_url)}" /></td><td>${escapeHtml(b.custom_name)}</td><td>${escapeHtml(b.city?.name || "Unassigned")}</td><td>${escapeHtml(b.type_id)}</td><td>${b.level}</td><td>${escapeHtml(b.policy)}</td></tr>`).join("")
-        : `<tr><td colspan="6" class="msg-meta">No buildings constructed yet.</td></tr>`;
-
-      document.getElementById("dossierProjects").innerHTML = (lawsRes.data || []).length
-        ? lawsRes.data.map(l => `<tr><td>${escapeHtml(l.title)}</td><td>${escapeHtml(l.category)}</td><td>${escapeHtml(l.description || "—")}</td></tr>`).join("")
-        : `<tr><td colspan="3" class="msg-meta">No enacted projects or laws yet.</td></tr>`;
-
-      showTab("dossier");
-      setStatus(`Viewing dossier for ${n.name}.`);
-    }
-
-    function openDossierDM() { document.getElementById("msgRecipientSelect").value = dossierNationId; showTab("messages"); }
-    function openDossierTrade() { document.getElementById("tradePartnerSelect").value = dossierNationId; showTab("trade"); }
-
-    async function sendMessage() {
-      const input = document.getElementById("msgInput"), body = input.value.trim();
-      if (!body) return;
-      const { error } = await db.from("messages").insert({ sender_nation_id: currentNation.id, recipient_nation_id: document.getElementById("msgRecipientSelect").value || null, body });
-      if (error) return setStatus(error.message);
-      input.value = ""; await loadMessages();
-    }
-    async function loadMessages() {
-      const { data } = await db.from("messages").select("*, sender:sender_nation_id(name), recipient:recipient_nation_id(name)").order("created_at", { ascending: true }).limit(100);
-      messagesCache = data || []; renderMessages();
-    }
-    function renderMessages() {
-      const filter = document.getElementById("msgChannelFilter").value, box = document.getElementById("messageFeed");
-      const filtered = messagesCache.filter(m => filter === "world" ? !m.recipient_nation_id : filter === "dm" ? !!m.recipient_nation_id : true);
-      box.innerHTML = filtered.length ? filtered.map(m =>
-        `<div class="msg-row"><div class="msg-meta"><strong>${escapeHtml(m.sender?.name || "Unknown")}</strong> <span class="badge badge-neutral">${m.recipient_nation_id ? "DM → " + escapeHtml(m.recipient?.name || "?") : "WORLD"}</span></div><div>${escapeHtml(m.body)}</div></div>`
-      ).join("") : `<div class="msg-meta">No messages yet.</div>`;
-      box.scrollTop = box.scrollHeight;
-    }
-
-    async function sendTradeOffer() {
-      const receiver_nation_id = document.getElementById("tradePartnerSelect").value;
-      const offer_cash = Math.max(0, Number(document.getElementById("offerCash").value) || 0);
-      const offer_manpower = Math.max(0, Number(document.getElementById("offerManpower").value) || 0);
-      const request_cash = Math.max(0, Number(document.getElementById("requestCash").value) || 0);
-      const request_manpower = Math.max(0, Number(document.getElementById("requestManpower").value) || 0);
-      if (!receiver_nation_id || offer_cash + offer_manpower + request_cash + request_manpower === 0) return setStatus("Enter trade amounts.");
-      const { error } = await db.from("trade_offers").insert({ sender_nation_id: currentNation.id, receiver_nation_id, offer_cash, offer_manpower, request_cash, request_manpower, status: "pending" });
-      if (error) return setStatus(error.message);
-      await loadTrades(); setStatus("Trade offer sent.");
-    }
-    async function loadTrades() {
-      const { data } = await db.from("trade_offers").select("*, sender:sender_nation_id(name), receiver:receiver_nation_id(name)").or(`sender_nation_id.eq.${currentNation.id},receiver_nation_id.eq.${currentNation.id}`).order("created_at", { ascending: false });
-      const inc = document.getElementById("incomingTradeList"), out = document.getElementById("outgoingTradeList");
-      inc.innerHTML = ""; out.innerHTML = "";
-      (data || []).forEach(t => {
-        const o = `$${Number(t.offer_cash).toLocaleString()} / ${t.offer_manpower} MP`, r = `$${Number(t.request_cash).toLocaleString()} / ${t.request_manpower} MP`;
-        if (t.receiver_nation_id === currentNation.id) {
-          inc.insertAdjacentHTML("beforeend", `<tr><td>${escapeHtml(t.sender?.name)}</td><td>${o}</td><td>${r}</td><td>${t.status}</td><td>${t.status === "pending" ? `<button class="success" onclick="acceptTrade('${t.id}')">Accept</button> <button class="danger" onclick="updateTradeStatus('${t.id}','declined')">Decline</button>` : "—"}</td></tr>`);
-        } else {
-          out.insertAdjacentHTML("beforeend", `<tr><td>${escapeHtml(t.receiver?.name)}</td><td>${o}</td><td>${r}</td><td>${t.status}</td><td>${t.status === "pending" ? `<button class="danger" onclick="updateTradeStatus('${t.id}','cancelled')">Cancel</button>` : "—"}</td></tr>`);
-        }
+      let militaryUpkeep = 0;
+      unitsCache.forEach(u => {
+        const spec = UNIT_SPECS[u.type_id] || { upkeep: 50 };
+        const strMult = (Number(u.strength) || 100) / 100;
+        militaryUpkeep += spec.upkeep * strMult;
       });
-    }
-    async function acceptTrade(id) {
-      const { data, error } = await db.rpc("accept_trade_offer", { p_offer_id: id });
-      if (error) return setStatus(error.message);
-      if (data) { currentNation = data; renderOverview(); }
-      await loadTrades(); setStatus("Trade completed.");
-    }
-    async function updateTradeStatus(id, status) { await db.from("trade_offers").update({ status }).eq("id", id); await loadTrades(); }
 
-    async function vassalizeNation() {
-      const subject_id = document.getElementById("targetNationSelect").value, pact_type = document.getElementById("pactType").value;
-      if (!subject_id) return setStatus("No other nations yet.");
-      const { error } = await db.from("diplomatic_pacts").upsert({ overlord_id: currentNation.id, subject_id, pact_type, tribute_rate: pact_type === "Puppet" ? 0.25 : 0, liberty_desire: 15 }, { onConflict: "subject_id" });
-      if (error) return setStatus(error.message);
-      await loadVassals(); setStatus(`Established ${pact_type} pact.`);
-    }
-    async function loadVassals() {
-      const { data } = await db.from("diplomatic_pacts").select("subject_id, pact_type, tribute_rate, liberty_desire, subject:subject_id(name)").eq("overlord_id", currentNation.id);
-      document.getElementById("vassalList").innerHTML = (data || []).map(p =>
-        `<tr class="clickable-row" onclick="openNationDossier('${p.subject_id}', 'vassals')"><td><strong>${escapeHtml(p.subject?.name || "Unknown")}</strong></td><td>${escapeHtml(p.pact_type)}</td><td>${Math.round(p.tribute_rate * 100)}%</td><td>${p.liberty_desire}%</td><td><button onclick="event.stopPropagation(); openNationDossier('${p.subject_id}', 'vassals')">View</button></td></tr>`
-      ).join("");
-    }
+      let welfareSubsidies = 0;
+      lawsCache.forEach(l => {
+        if ((Number(l.approval_impact) || 0) > 0) welfareSubsidies += 25;
+      });
 
-    populateSelects();
-    db.auth.getSession().then(({ data }) => { if (data.session) { currentUser = data.session.user; loadGame(); } });
-  </script>
-</body>
-</html>
+      const unrestDrag = unrest >= 50 ? Math.round(revenue * ((unrest - 40) / 250)) : 0;
+      const expenses = Math.round(militaryUpkeep + buildingMaintenance + welfareSubsidies + unrestDrag);
+      const net = revenue - expenses;
+
+      return {
+        pop
