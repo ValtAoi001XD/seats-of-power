@@ -170,7 +170,6 @@
           <p id="econSubtitle" class="msg-meta" style="margin:4px 0 0 0;">Live projection per game tick.</p>
         </div>
         <div class="flex-row" style="gap:6px;">
-          <button id="collectTickBtn" class="success" onclick="collectBudgetTick()">Collect 1 Tick</button>
           <button class="secondary" onclick="refreshEconomy()">Recalculate</button>
         </div>
       </div>
@@ -531,7 +530,6 @@
     let lastRolloverHourKey = null;
     let lastListTab = "world";
     let dossierNationId = null;
-    let isCollectingTick = false;
 
     function setStatus(msg) { document.getElementById("status").textContent = msg; }
     function escapeHtml(str) {
@@ -799,33 +797,6 @@
       document.getElementById("econBreakdownBody").innerHTML = rows.map(r =>
         `<tr><td><strong>${r[0]}</strong></td><td>${r[1]}</td><td class="msg-meta">${r[2]}</td><td>${r[3]}</td></tr>`
       ).join("");
-    }
-
-    async function collectBudgetTick() {
-      if (isCollectingTick) return;
-      isCollectingTick = true;
-      const btn = document.getElementById("collectTickBtn");
-      if (btn) btn.disabled = true;
-
-      const prevCash = Number(currentNation.cash) || 0;
-      const prevMp = Number(currentNation.manpower) || 0;
-
-      const { data, error } = await db.rpc("collect_economy_tick");
-      isCollectingTick = false;
-      if (btn) btn.disabled = false;
-
-      if (error) {
-        return setStatus(`Server tick failed (run collect_economy_tick SQL if missing): ${error.message}`);
-      }
-      if (data) {
-        currentNation = data;
-        renderOverview();
-        renderEconomy();
-        await loadWorldNations();
-        const deltaCash = Number(data.cash) - prevCash;
-        const deltaMp = Number(data.manpower) - prevMp;
-        setStatus(`Server tick settled: ${deltaCash >= 0 ? "+" : ""}${formatMoney(deltaCash)}, ${deltaMp >= 0 ? "+" : ""}${deltaMp} MP.`);
-      }
     }
 
     async function loadGame() {
