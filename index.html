@@ -84,11 +84,7 @@
   <section id="createNationCard" class="card hidden">
     <h2>Found Your Nation</h2>
     <input type="text" id="nationName" placeholder="Nation Name" />
-    <select id="govType">
-      <option value="Republic">Republic</option>
-      <option value="Monarchy">Monarchy</option>
-      <option value="Junta">Junta</option>
-    </select>
+    <select id="govType"></select>
     <br />
     <textarea id="nationDescSetup" placeholder="Nation description / history / motto..."></textarea>
     <br />
@@ -126,11 +122,7 @@
 
       <div style="margin-top:14px;">
         <input type="text" id="editNationName" placeholder="Country Name" />
-        <select id="editGovType">
-          <option value="Republic">Republic</option>
-          <option value="Monarchy">Monarchy</option>
-          <option value="Junta">Junta</option>
-        </select>
+        <select id="editGovType"></select>
         <br />
         <textarea id="editNationDesc" placeholder="Write your country's public description, motto, or foreign policy..."></textarea>
         <br />
@@ -423,6 +415,28 @@
       artillery: { cost: 1400, mp: 60, power: 45 },
       armour: { cost: 2500, mp: 50, power: 60 }
     };
+    const GOVERNMENT_TYPES = [
+      "Presidential Republic",
+      "Republic",
+      "Parliamentary Republic",
+      "Semi-Presidential Republic",
+      "Direct Democracy",
+      "Social Democracy",
+      "Federal Republic",
+      "Confederation",
+      "Monarchy",
+      "Absolute Monarchy",
+      "Constitutional Monarchy",
+      "Elective Monarchy",
+      "Junta",
+      "Military Dictatorship",
+      "One-Party State",
+      "Totalitarian Regime",
+      "Oligarchy",
+      "Theocracy",
+      "Technocracy",
+      "Provisional Government"
+    ];
     const ACTION_LABELS = {
       ally: "Alliance",
       improve_relations: "Improve Relations",
@@ -452,6 +466,11 @@
     function safeImg(url) {
       if (!url) return FALLBACK_IMG;
       return /^https?:\/\//i.test(url.trim()) ? url.trim() : FALLBACK_IMG;
+    }
+    function populateGovernmentSelects() {
+      const html = GOVERNMENT_TYPES.map(g => `<option value="${escapeHtml(g)}">${escapeHtml(g)}</option>`).join("");
+      document.getElementById("govType").innerHTML = html;
+      document.getElementById("editGovType").innerHTML = html;
     }
     function nationById(id) { return allNationsCache.find(n => n.id === id); }
     function getAlliesFor(nationId) {
@@ -589,7 +608,7 @@
     function renderOverview() {
       document.getElementById("flagPreview").src = safeImg(currentNation.flag_url);
       document.getElementById("editNationName").value = currentNation.name || "";
-      document.getElementById("editGovType").value = currentNation.government || "Republic";
+      document.getElementById("editGovType").value = currentNation.government || "Presidential Republic";
       document.getElementById("editNationDesc").value = currentNation.description || "";
       document.getElementById("nationTitle").textContent = `${currentNation.name} (${currentNation.government})`;
       document.getElementById("nationStats").innerHTML =
@@ -1009,6 +1028,7 @@
       ).join("");
     }
 
+    populateGovernmentSelects();
     db.auth.getSession().then(({ data }) => { if (data.session) { currentUser = data.session.user; loadGame(); } });
   </script>
 </body>
