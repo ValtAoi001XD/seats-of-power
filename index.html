@@ -205,29 +205,33 @@
 
     <!-- BUILDINGS TAB -->
     <section id="buildings" class="card hidden">
-      <h2>Buildings</h2>
+      <h2>Buildings & Civic Infrastructure</h2>
       <p id="cityLockNotice">Select a city below to construct buildings inside it.</p>
       <div>
         <select id="bCitySelect"></select>
-        <select id="bType">
-          <option value="factory">Factory (Industry) — $1,000</option>
-          <option value="barracks">Barracks (Military) — $1,200</option>
-          <option value="port">Port (Commerce) — $2,500</option>
-          <option value="foundry">Foundry (Heavy Industry) — $3,000</option>
+        <select id="bSectorFilter" onchange="populateBuildingSelect()">
+          <option value="ALL">All Sectors</option>
+          <option value="Public & Civic Buildings">Public & Civic Buildings</option>
+          <option value="Transport Infrastructure">Transport Infrastructure</option>
+          <option value="Utilities & Energy Infrastructure">Utilities & Energy Infrastructure</option>
+          <option value="Defense, Border & Space">Defense, Border & Space</option>
+          <option value="Environmental, Flood & Civic Land Works">Environmental, Flood & Civic Land Works</option>
+          <option value="Economy">Economy (Core)</option>
         </select>
+        <select id="bType" onchange="updateBuildingSpecPreview()"></select>
         <input type="text" id="bName" placeholder="Custom Name (e.g. Royal Ironworks)" />
         <select id="bPolicy">
           <option value="Standard">Policy: Standard</option>
           <option value="Forced Overtime">Policy: Forced Overtime (+25% output)</option>
           <option value="State Subsidized">Policy: State Subsidized</option>
         </select>
-        <br />
+        <div id="bSpecPreview" class="ideo-note"></div>
         <label for="bImgFile">Building Picture:</label>
         <input type="file" id="bImgFile" accept="image/*" />
         <button id="buildBtn" onclick="addBuilding()">Build in Selected City</button>
       </div>
       <table>
-        <thead><tr><th>Picture</th><th>Custom Name</th><th>City</th><th>Type</th><th>Lv</th><th>Policy</th></tr></thead>
+        <thead><tr><th>Picture</th><th>Custom Name</th><th>City</th><th>Type / Sub-Category</th><th>Lv</th><th>Policy</th></tr></thead>
         <tbody id="buildingList"></tbody>
       </table>
     </section>
@@ -464,12 +468,40 @@
     const BUCKET = "game-images";
     const FALLBACK_IMG = "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='120' height='72'><rect width='120' height='72' fill='%231e293b'/><text x='60' y='40' fill='%2394a3b8' font-size='11' text-anchor='middle' font-family='sans-serif'>NO IMAGE</text></svg>";
     const FALLBACK_PORTRAIT = "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='88' height='104'><rect width='88' height='104' fill='%231e293b'/><circle cx='44' cy='38' r='16' fill='%23475569'/><path d='M16 94c0-16 12-28 28-28s28 12 28 28' fill='%23475569'/></svg>";
-    const BUILDING_SPECS = {
-      factory: { cost: 1000, income: 150, mp: 0, upkeep: 35 },
-      barracks: { cost: 1200, income: -20, mp: 100, upkeep: 50 },
-      port: { cost: 2500, income: 400, mp: 0, upkeep: 80 },
-      foundry: { cost: 3000, income: 300, mp: 0, upkeep: 110 }
+
+    const BUILDING_CATALOG = {
+      factory: { name: "Factory (Industry)", sector: "Economy", sub: "Core Industry", cost: 1000, income: 150, mp: 0, upkeep: 35, desc: "General industrial manufacturing plant." },
+      foundry: { name: "Foundry (Heavy Industry)", sector: "Economy", sub: "Core Industry", cost: 3000, income: 300, mp: 0, upkeep: 110, desc: "Heavy metallurgical works and smelting." },
+
+      admin_governance: { name: "Capitols, Parliaments & Ministries", sector: "Public & Civic Buildings", sub: "Administration & governance", cost: 2800, income: 120, mp: 10, upkeep: 95, desc: "Municipal halls, tax/licensing offices, embassies, and consulates." },
+      justice_safety: { name: "Courthouses, Police & Emergency Centers", sector: "Public & Civic Buildings", sub: "Justice & public safety", cost: 1800, income: -60, mp: 20, upkeep: 75, desc: "Prisons/detention centers, fire stations, civil defense bunkers, and EOCs." },
+      healthcare: { name: "Hospitals, Clinics & Health Labs", sector: "Public & Civic Buildings", sub: "Healthcare", cost: 2200, income: -90, mp: 45, upkeep: 105, desc: "Public hospitals, maternity centers, psychiatric facilities, and blood banks." },
+      education_research: { name: "Universities, Libraries & National Labs", sector: "Public & Civic Buildings", sub: "Education & research", cost: 2400, income: -70, mp: 35, upkeep: 90, desc: "Public schools, vocational institutes, archives, and observatories." },
+      culture_recreation: { name: "Museums, Stadiums & Public Markets", sector: "Public & Civic Buildings", sub: "Culture, assembly & recreation", cost: 1600, income: 180, mp: 10, upkeep: 60, desc: "Theaters, convention centers, community halls, and civic markets." },
+      housing_social: { name: "Social Housing, Shelters & Elder Care", sector: "Public & Civic Buildings", sub: "Housing & social facilities", cost: 1400, income: -40, mp: 85, upkeep: 55, desc: "Public housing blocks, student dormitories, and elder-care centers." },
+
+      roads_transit: { name: "Highways, Terminals & EV Hubs", sector: "Transport Infrastructure", sub: "Roads & surface transit", cost: 1900, income: 160, mp: 10, upkeep: 65, desc: "Expressways, rural/ring roads, flyovers, interchanges, BRT, and parking." },
+      rail_network: { name: "Rail, Metro, Trams & Depots", sector: "Transport Infrastructure", sub: "Rail", cost: 3400, income: 280, mp: 15, upkeep: 120, desc: "Mainline tracks, high-speed rail, freight corridors, stations, and depots." },
+      bridges_tunnels: { name: "Bridges, Viaducts & Tunnels", sector: "Transport Infrastructure", sub: "Bridges & tunnels", cost: 2900, income: 140, mp: 0, upkeep: 85, desc: "Highway bridges, cable-stayed sea links, mountain and undersea bores." },
+      aviation_hubs: { name: "Airports, Runways & ATC Towers", sector: "Transport Infrastructure", sub: "Aviation", cost: 4200, income: 460, mp: 15, upkeep: 165, desc: "Regional airstrips, customs/cargo terminals, and air traffic control." },
+      port: { name: "Port (Commerce)", sector: "Transport Infrastructure", sub: "Maritime & inland waterways", cost: 2500, income: 400, mp: 0, upkeep: 80, desc: "Commercial seaport and maritime trade hub." },
+      maritime_canals: { name: "Shipyards, Dry Docks, Canals & Locks", sector: "Transport Infrastructure", sub: "Maritime & inland waterways", cost: 3600, income: 350, mp: 25, upkeep: 130, desc: "Seaports, lighthouses, breakwaters, river jetties, and logistics parks." },
+
+      power_grid: { name: "Power Plants, Dams, Grid & Storage", sector: "Utilities & Energy Infrastructure", sub: "Power", cost: 3800, income: 420, mp: 0, upkeep: 125, desc: "Hydro, thermal, nuclear, solar, wind, substations, and battery storage." },
+      water_sanitation: { name: "Reservoirs, Aqueducts & Treatment", sector: "Utilities & Energy Infrastructure", sub: "Water & sanitation", cost: 2100, income: 90, mp: 20, upkeep: 75, desc: "Water treatment plants, storm drains, sewers, and wastewater facilities." },
+      waste_district: { name: "Waste-to-Energy, Recycling & District Loops", sector: "Utilities & Energy Infrastructure", sub: "Waste & district systems", cost: 1750, income: 110, mp: 10, upkeep: 60, desc: "Landfills, pneumatic waste tubes, and district heating/cooling loops." },
+      comms_digital: { name: "Fiber Backbones, Towers & Data Centers", sector: "Utilities & Energy Infrastructure", sub: "Communications & digital", cost: 2600, income: 260, mp: 5, upkeep: 80, desc: "Subsea cable landings, government data centers, and postal sorting hubs." },
+
+      barracks: { name: "Barracks (Military)", sector: "Defense, Border & Space", sub: "Military", cost: 1200, income: -20, mp: 100, upkeep: 50, desc: "Standard military garrison and training quarters." },
+      military_complex: { name: "Bases, Airfields, Dockyards & Ranges", sector: "Defense, Border & Space", sub: "Military", cost: 3200, income: -140, mp: 180, upkeep: 150, desc: "Radar/missile sites, ammunition depots, and training ranges." },
+      borders_trade: { name: "Border Crossings, Customs & Quarantine", sector: "Defense, Border & Space", sub: "Borders & trade", cost: 1850, income: 230, mp: 30, upkeep: 65, desc: "Customs complexes, seawalls/coastal patrols, and quarantine stations." },
+      space_program: { name: "Launchpads, Test Stands & Mission Control", sector: "Defense, Border & Space", sub: "Space", cost: 6500, income: 180, mp: 15, upkeep: 240, desc: "Rocket test stands and ground tracking stations." },
+
+      flood_erosion: { name: "Levees, Seawalls & Surge Barriers", sector: "Environmental, Flood & Civic Land Works", sub: "Flood & erosion control", cost: 2000, income: 30, mp: 0, upkeep: 55, desc: "Retention basins, check dams, and slope-stabilization walls." },
+      agriculture_land: { name: "Irrigation, Silos, Cold Chain & Forestry", sector: "Environmental, Flood & Civic Land Works", sub: "Agriculture & land", cost: 1500, income: 190, mp: 40, upkeep: 45, desc: "Canals, barrages, grain silos, cold-storage chains, and firebreak stations." },
+      public_realm: { name: "Parks, Gardens, Monuments & Lighting", sector: "Environmental, Flood & Civic Land Works", sub: "Public realm", cost: 950, income: 25, mp: 0, upkeep: 30, desc: "Urban parks, botanical gardens, cemeteries, memorials, and utility ducts." }
     };
+
     const UNIT_SPECS = {
       infantry: { cost: 500, mp: 100, power: 25, upkeep: 45 },
       cavalry: { cost: 900, mp: 80, power: 35, upkeep: 80 },
@@ -544,6 +576,36 @@
       const sign = n < 0 ? "-" : "";
       return `${sign}$${Math.abs(Math.round(n)).toLocaleString()}`;
     }
+    function buildingSpec(typeId) {
+      return BUILDING_CATALOG[typeId] || { name: typeId, sector: "General", sub: "Facility", cost: 1000, income: 100, mp: 0, upkeep: 35, desc: "" };
+    }
+    function formatBuildingLabel(typeId) {
+      const s = buildingSpec(typeId);
+      return `${s.name} (${s.sub})`;
+    }
+    function populateBuildingSelect() {
+      const filter = document.getElementById("bSectorFilter").value;
+      const sel = document.getElementById("bType");
+      const groups = {};
+      Object.entries(BUILDING_CATALOG).forEach(([id, item]) => {
+        if (filter !== "ALL" && item.sector !== filter) return;
+        const key = `${item.sector} — ${item.sub}`;
+        if (!groups[key]) groups[key] = [];
+        groups[key].push({ id, ...item });
+      });
+      sel.innerHTML = Object.entries(groups).map(([label, items]) =>
+        `<optgroup label="${escapeHtml(label)}">` +
+        items.map(it => `<option value="${escapeHtml(it.id)}">${escapeHtml(it.name)} — $${it.cost.toLocaleString()}</option>`).join("") +
+        `</optgroup>`
+      ).join("");
+      updateBuildingSpecPreview();
+    }
+    function updateBuildingSpecPreview() {
+      const id = document.getElementById("bType").value;
+      const s = buildingSpec(id);
+      document.getElementById("bSpecPreview").textContent =
+        `${s.sector} / ${s.sub} · Cost: $${s.cost.toLocaleString()} · Income: ${formatMoney(s.income)}/tick · Upkeep: -$${s.upkeep}/tick · MP: +${s.mp}/tick — ${s.desc}`;
+    }
     function getNextHourlyTickMs() {
       const now = new Date();
       const next = new Date(now);
@@ -592,6 +654,7 @@
       document.getElementById("editIdeologyType").innerHTML = ideoHtml;
       updateIdeologyHint("ideologyType", "setupIdeologyHint");
       updateIdeologyHint("editIdeologyType", "editIdeologyHint");
+      populateBuildingSelect();
     }
     function updateIdeologyHint(selectId, hintId) {
       const name = document.getElementById(selectId).value;
@@ -727,10 +790,12 @@
       let buildingMaintenance = 0;
       let manpowerTick = 15;
       buildingsCache.forEach(b => {
-        const spec = BUILDING_SPECS[b.type_id] || { income: 100, mp: 0, upkeep: 30 };
+        const spec = buildingSpec(b.type_id);
         const lvl = Number(b.level) || 1;
         const policyMult = b.policy === "Forced Overtime" ? 1.25 : b.policy === "State Subsidized" ? 1.1 : 1.0;
-        buildingOutput += spec.income * lvl * policyMult;
+        const tickIncome = spec.income * lvl * policyMult;
+        if (tickIncome >= 0) buildingOutput += tickIncome;
+        else buildingMaintenance += Math.abs(tickIncome);
         buildingMaintenance += spec.upkeep * lvl * (b.policy === "Forced Overtime" ? 1.2 : 1.0);
         manpowerTick += spec.mp * lvl;
       });
@@ -786,11 +851,11 @@
 
       const rows = [
         ["Taxation & Base Revenue", "Revenue", `${cities.length} cities · ${e.popTotal.toLocaleString()} pop`, `<span class="pos">${formatMoney(e.baseTax)}</span>`],
-        ["Factories, Ports & Foundries", "Revenue", `${buildingsCache.length} facilities`, `<span class="pos">${formatMoney(e.buildingOutput)}</span>`],
+        ["Buildings & Civic Output", "Revenue", `${buildingsCache.length} facilities`, `<span class="pos">${formatMoney(e.buildingOutput)}</span>`],
         ["Vassal Tribute", "Revenue", `${vassalsCache.length} subjects`, `<span class="pos">${formatMoney(e.vassalTribute)}</span>`],
         ["Ideology Income Modifier", "Modifier", `${e.ideology} (x${e.ideologyInc.toFixed(2)})`, `<span class="${e.ideologyBonus >= 0 ? "pos" : "neg"}">${e.ideologyBonus >= 0 ? "+" : ""}${formatMoney(e.ideologyBonus)}</span>`],
         ["Military Upkeep", "Expense", `${unitsCache.length} active formations`, `<span class="neg">${formatMoney(-e.militaryUpkeep)}</span>`],
-        ["Facility Maintenance", "Expense", `${buildingsCache.length} facilities`, `<span class="neg">${formatMoney(-e.buildingMaintenance)}</span>`],
+        ["Facility & Civic Maintenance", "Expense", `${buildingsCache.length} facilities`, `<span class="neg">${formatMoney(-e.buildingMaintenance)}</span>`],
         ["Welfare & Law Subsidies", "Expense", `${lawsCache.length} enacted laws`, `<span class="neg">${formatMoney(-e.welfareSubsidies)}</span>`],
         ["Unrest Drag", "Expense", `Unrest ${currentNation.unrest ?? 10}%`, `<span class="neg">${formatMoney(-e.unrestDrag)}</span>`]
       ];
@@ -940,19 +1005,30 @@
       const { data } = await db.from("player_buildings").select("*, city:city_id(name)").eq("nation_id", currentNation.id);
       buildingsCache = data || [];
       document.getElementById("buildingList").innerHTML = buildingsCache.map(b =>
-        `<tr><td><img class="thumb" src="${safeImg(b.image_url)}" /></td><td>${escapeHtml(b.custom_name)}</td><td>${escapeHtml(b.city?.name || "Unassigned")}</td><td>${escapeHtml(b.type_id)}</td><td>${b.level}</td><td>${escapeHtml(b.policy)}</td></tr>`
+        `<tr><td><img class="thumb" src="${safeImg(b.image_url)}" /></td><td>${escapeHtml(b.custom_name)}</td><td>${escapeHtml(b.city?.name || "Unassigned")}</td><td>${escapeHtml(formatBuildingLabel(b.type_id))}</td><td>${b.level}</td><td>${escapeHtml(b.policy)}</td></tr>`
       ).join("");
     }
     async function addBuilding() {
       const city_id = document.getElementById("bCitySelect").value;
       if (!city_id) return setStatus("Create a city first.");
       const type_id = document.getElementById("bType").value;
-      const custom_name = document.getElementById("bName").value.trim() || "Unnamed Facility";
+      const spec = buildingSpec(type_id);
+      const custom_name = document.getElementById("bName").value.trim() || spec.name;
       const policy = document.getElementById("bPolicy").value;
-      const cost = BUILDING_SPECS[type_id]?.cost || 1000;
+      const cost = spec.cost;
       if (Number(currentNation.cash) < cost) return setStatus(`Need $${cost.toLocaleString()}.`);
       const image_url = await uploadImage("bImgFile", "buildings");
-      const { error } = await db.from("player_buildings").insert({ nation_id: currentNation.id, city_id, type_id, custom_name, image_url, policy, level: 1 });
+      const { error } = await db.from("player_buildings").insert({
+        nation_id: currentNation.id,
+        city_id,
+        type_id,
+        catalog_id: BUILDING_CATALOG[type_id] ? type_id : null,
+        upkeep_per_tick: spec.upkeep,
+        custom_name,
+        image_url,
+        policy,
+        level: 1
+      });
       if (error) return setStatus(error.message);
       const { data: updated } = await db.from("nations").update({ cash: Number(currentNation.cash) - cost }).eq("id", currentNation.id).select().single();
       if (updated) { currentNation = updated; renderOverview(); }
@@ -1215,7 +1291,7 @@
         : `<tr><td colspan="5" class="msg-meta">No military regiments raised.</td></tr>`;
 
       document.getElementById("dossierBuildings").innerHTML = (buildingsRes.data || []).length
-        ? buildingsRes.data.map(b => `<tr><td><img class="thumb" src="${safeImg(b.image_url)}" /></td><td>${escapeHtml(b.custom_name)}</td><td>${escapeHtml(b.city?.name || "Unassigned")}</td><td>${escapeHtml(b.type_id)}</td><td>${b.level}</td><td>${escapeHtml(b.policy)}</td></tr>`).join("")
+        ? buildingsRes.data.map(b => `<tr><td><img class="thumb" src="${safeImg(b.image_url)}" /></td><td>${escapeHtml(b.custom_name)}</td><td>${escapeHtml(b.city?.name || "Unassigned")}</td><td>${escapeHtml(formatBuildingLabel(b.type_id))}</td><td>${b.level}</td><td>${escapeHtml(b.policy)}</td></tr>`).join("")
         : `<tr><td colspan="6" class="msg-meta">No buildings constructed yet.</td></tr>`;
 
       document.getElementById("dossierProjects").innerHTML = (lawsRes.data || []).length
