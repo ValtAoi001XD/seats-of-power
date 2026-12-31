@@ -37,7 +37,10 @@
     .hidden { display: none; }
     #status { color: #7dd3fc; font-size: 0.86rem; margin-bottom: 14px; }
     .flag-img { width: 128px; height: 76px; object-fit: cover; border-radius: 4px; border: 1px solid #475569; background: #0b0f14; }
+    .portrait-img { width: 88px; height: 104px; object-fit: cover; border-radius: 4px; border: 1px solid #475569; background: #0b0f14; }
     .thumb { width: 64px; height: 42px; object-fit: cover; border-radius: 3px; border: 1px solid #475569; background: #0b0f14; }
+    .leader-box { display: inline-flex; align-items: center; gap: 10px; background: #0b0f14; border: 1px solid var(--border); border-radius: 5px; padding: 8px 12px; margin-top: 8px; }
+    .leader-box img { width: 48px; height: 58px; object-fit: cover; border-radius: 3px; border: 1px solid #475569; }
     .ally-chip { display: inline-flex; align-items: center; gap: 7px; background: #0b0f14; border: 1px solid #334155; padding: 4px 10px 4px 4px; border-radius: 20px; margin: 4px 6px 0 0; font-size: 0.84rem; cursor: pointer; }
     .ally-chip:hover { border-color: var(--accent); }
     .ally-chip img { width: 28px; height: 18px; object-fit: cover; border-radius: 2px; border: 1px solid #475569; }
@@ -85,6 +88,7 @@
   <section id="createNationCard" class="card hidden">
     <h2>Found Your Nation</h2>
     <input type="text" id="nationName" placeholder="Nation Name" />
+    <input type="text" id="leaderNameSetup" placeholder="Leader Name (e.g. Chancellor Vance)" />
     <select id="govType"></select>
     <select id="ideologyType" onchange="updateIdeologyHint('ideologyType', 'setupIdeologyHint')"></select>
     <div id="setupIdeologyHint" class="ideo-note"></div>
@@ -92,6 +96,8 @@
     <br />
     <label for="nationFlagFile">Flag Image (optional):</label>
     <input type="file" id="nationFlagFile" accept="image/*" />
+    <label for="leaderPortraitSetup">Leader Portrait (optional):</label>
+    <input type="file" id="leaderPortraitSetup" accept="image/*" />
     <br />
     <button onclick="createNation()">Found Nation</button>
   </section>
@@ -113,10 +119,12 @@
 
     <!-- OVERVIEW TAB -->
     <section id="overview" class="card">
-      <div class="flex-row">
+      <div class="flex-row" style="align-items:flex-start;">
         <img id="flagPreview" class="flag-img" src="" alt="Nation Flag" />
-        <div>
-          <h2 id="nationTitle" style="margin:0 0 6px 0;">Your Nation</h2>
+        <img id="leaderPreview" class="portrait-img" src="" alt="Leader Portrait" />
+        <div style="flex:1; min-width:240px;">
+          <h2 id="nationTitle" style="margin:0 0 4px 0;">Your Nation</h2>
+          <div id="overviewLeader" class="msg-meta" style="margin-bottom:4px;"></div>
           <p id="nationStats" style="margin:0;">Loading...</p>
           <div id="overviewIdeology" class="ideo-note" style="margin-top:6px;"></div>
           <div id="overviewAllies" style="margin-top:4px;"></div>
@@ -125,6 +133,7 @@
 
       <div style="margin-top:14px;">
         <input type="text" id="editNationName" placeholder="Country Name" />
+        <input type="text" id="editLeaderName" placeholder="Leader Name" />
         <select id="editGovType"></select>
         <select id="editIdeologyType" onchange="updateIdeologyHint('editIdeologyType', 'editIdeologyHint')"></select>
         <div id="editIdeologyHint" class="ideo-note"></div>
@@ -137,6 +146,12 @@
         <label for="flagFileInput">Upload New Flag:</label>
         <input type="file" id="flagFileInput" accept="image/*" />
         <button onclick="updateFlag()">Save Flag</button>
+      </div>
+
+      <div style="margin-top:6px;">
+        <label for="leaderPortraitInput">Upload Leader Portrait:</label>
+        <input type="file" id="leaderPortraitInput" accept="image/*" />
+        <button onclick="updateLeaderPortrait()">Save Portrait</button>
       </div>
 
       <div id="citizenBox" class="meter-box">
@@ -317,9 +332,9 @@
         <h2 style="margin:0;">World Nations</h2>
         <button onclick="refreshMultiplayer()">Refresh World</button>
       </div>
-      <p style="color:var(--muted); font-size:0.86rem; margin:6px 0 0 0;">Click any nation to open its full diplomatic dossier (ideology, allies, regiments, buildings, projects, cash & manpower).</p>
+      <p style="color:var(--muted); font-size:0.86rem; margin:6px 0 0 0;">Click any nation to open its full diplomatic dossier (leader, ideology, allies, regiments, buildings, projects, cash & manpower).</p>
       <table>
-        <thead><tr><th>Flag</th><th>Nation</th><th>Government</th><th>Ideology</th><th>Military</th><th>Stability</th><th>Unrest</th><th>Action</th></tr></thead>
+        <thead><tr><th>Flag</th><th>Nation</th><th>Leader</th><th>Government</th><th>Ideology</th><th>Military</th><th>Stability</th><th>Unrest</th><th>Action</th></tr></thead>
         <tbody id="worldList"></tbody>
       </table>
     </section>
@@ -341,7 +356,14 @@
           <h3 id="dossierName" style="margin:0 0 4px 0;">Nation</h3>
           <div id="dossierGov" class="msg-meta" style="margin-bottom:6px;"></div>
           <p id="dossierDesc" style="margin:0 0 8px 0; color:#cbd5e1;"></p>
-          <div id="dossierAllies"></div>
+          <div class="leader-box">
+            <img id="dossierLeaderImg" src="" alt="Leader Portrait" />
+            <div>
+              <div class="msg-meta">LEADER</div>
+              <strong id="dossierLeaderName">Head of State</strong>
+            </div>
+          </div>
+          <div id="dossierAllies" style="margin-top:8px;"></div>
         </div>
       </div>
 
@@ -411,7 +433,8 @@
     const db = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 
     const BUCKET = "game-images";
-    const FALLBACK_IMG = "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='120' height='72'><rect width='120' height='72' fill='%231e293b'/><text x='60' y='40' fill='%2394a3b8' font-size='11' text-anchor='middle' font-family='sans-serif'>NO FLAG</text></svg>";
+    const FALLBACK_IMG = "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='120' height='72'><rect width='120' height='72' fill='%231e293b'/><text x='60' y='40' fill='%2394a3b8' font-size='11' text-anchor='middle' font-family='sans-serif'>NO IMAGE</text></svg>";
+    const FALLBACK_PORTRAIT = "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='88' height='104'><rect width='88' height='104' fill='%231e293b'/><circle cx='44' cy='38' r='16' fill='%23475569'/><path d='M16 94c0-16 12-28 28-28s28 12 28 28' fill='%23475569'/></svg>";
     const BUILDING_COSTS = { factory: 1000, barracks: 1200, port: 2500, foundry: 3000 };
     const UNIT_SPECS = {
       infantry: { cost: 500, mp: 100, power: 25 },
@@ -474,9 +497,9 @@
     function escapeHtml(str) {
       return String(str ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
     }
-    function safeImg(url) {
-      if (!url) return FALLBACK_IMG;
-      return /^https?:\/\//i.test(url.trim()) ? url.trim() : FALLBACK_IMG;
+    function safeImg(url, fallback = FALLBACK_IMG) {
+      if (!url) return fallback;
+      return /^https?:\/\//i.test(url.trim()) ? url.trim() : fallback;
     }
     function formatMod(n) { return `${n >= 0 ? "+" : ""}${n}`; }
     function populateSelects() {
@@ -621,12 +644,16 @@
 
     async function createNation() {
       const name = document.getElementById("nationName").value.trim();
+      const leader_name = document.getElementById("leaderNameSetup").value.trim() || "Head of State";
       const government = document.getElementById("govType").value;
       const ideology = document.getElementById("ideologyType").value;
       const description = document.getElementById("nationDescSetup").value.trim() || "A rising sovereign power on the world stage.";
       if (!name) return setStatus("Enter a nation name.");
       const flag_url = await uploadImage("nationFlagFile", "flags");
-      const { error } = await db.from("nations").insert({ user_id: currentUser.id, name, government, ideology, description, flag_url });
+      const leader_portrait_url = await uploadImage("leaderPortraitSetup", "leaders");
+      const { error } = await db.from("nations").insert({
+        user_id: currentUser.id, name, leader_name, leader_portrait_url, government, ideology, description, flag_url
+      });
       if (error) return setStatus(error.message);
       await loadGame();
     }
@@ -634,13 +661,17 @@
     function renderOverview() {
       const ideology = currentNation.ideology || "Liberalism";
       const mod = IDEOLOGIES[ideology];
+      const leaderName = currentNation.leader_name || "Head of State";
       document.getElementById("flagPreview").src = safeImg(currentNation.flag_url);
+      document.getElementById("leaderPreview").src = safeImg(currentNation.leader_portrait_url, FALLBACK_PORTRAIT);
       document.getElementById("editNationName").value = currentNation.name || "";
+      document.getElementById("editLeaderName").value = leaderName;
       document.getElementById("editGovType").value = currentNation.government || "Presidential Republic";
       document.getElementById("editIdeologyType").value = ideology;
       updateIdeologyHint("editIdeologyType", "editIdeologyHint");
       document.getElementById("editNationDesc").value = currentNation.description || "";
       document.getElementById("nationTitle").textContent = `${currentNation.name} (${currentNation.government})`;
+      document.getElementById("overviewLeader").innerHTML = `Leader: <strong>${escapeHtml(leaderName)}</strong>`;
       document.getElementById("nationStats").innerHTML =
         `Cash: <strong>$${Number(currentNation.cash).toLocaleString()}</strong> | ` +
         `Manpower: <strong>${Number(currentNation.manpower).toLocaleString()}</strong> | ` +
@@ -659,11 +690,12 @@
 
     async function updateNationDetails() {
       const name = document.getElementById("editNationName").value.trim();
+      const leader_name = document.getElementById("editLeaderName").value.trim() || "Head of State";
       const government = document.getElementById("editGovType").value;
       const ideology = document.getElementById("editIdeologyType").value;
       const description = document.getElementById("editNationDesc").value.trim();
       if (!name) return setStatus("Country name cannot be empty.");
-      const { data, error } = await db.from("nations").update({ name, government, ideology, description }).eq("id", currentNation.id).select().single();
+      const { data, error } = await db.from("nations").update({ name, leader_name, government, ideology, description }).eq("id", currentNation.id).select().single();
       if (error) return setStatus(error.message);
       currentNation = data;
       await loadWorldNations();
@@ -680,6 +712,17 @@
       await loadWorldNations();
       renderOverview();
       setStatus("Flag updated.");
+    }
+
+    async function updateLeaderPortrait() {
+      const leader_portrait_url = await uploadImage("leaderPortraitInput", "leaders");
+      if (!leader_portrait_url) return setStatus("Select a portrait image first.");
+      const { data, error } = await db.from("nations").update({ leader_portrait_url }).eq("id", currentNation.id).select().single();
+      if (error) return setStatus(error.message);
+      currentNation = data;
+      await loadWorldNations();
+      renderOverview();
+      setStatus("Leader portrait updated.");
     }
 
     async function loadCities() {
@@ -831,6 +874,7 @@
         `<tr class="clickable-row" onclick="openNationDossier('${n.id}', 'world')">
           <td><img class="thumb" src="${safeImg(n.flag_url)}" /></td>
           <td><strong>${escapeHtml(n.name)}</strong>${n.id === currentNation.id ? " (You)" : ""}</td>
+          <td>${escapeHtml(n.leader_name || "Head of State")}</td>
           <td>${escapeHtml(n.government)}</td>
           <td>${escapeHtml(n.ideology || "Liberalism")}</td>
           <td>${n.military_power}</td>
@@ -964,6 +1008,8 @@
       const mod = IDEOLOGIES[ideology];
 
       document.getElementById("dossierFlag").src = safeImg(n.flag_url);
+      document.getElementById("dossierLeaderImg").src = safeImg(n.leader_portrait_url, FALLBACK_PORTRAIT);
+      document.getElementById("dossierLeaderName").textContent = n.leader_name || "Head of State";
       document.getElementById("dossierName").textContent = n.name + (isSelf ? " (You)" : "");
       document.getElementById("dossierGov").textContent =
         `Government: ${n.government} · Ideology: ${ideology}${mod ? ` (${mod.alignment})` : ""}`;
