@@ -109,6 +109,7 @@
     <nav>
       <button onclick="showTab('overview')">Overview</button>
       <button onclick="showTab('economy')">Economy</button>
+      <button onclick="showTab('research')">Research</button>
       <button onclick="showTab('cities')">Cities</button>
       <button onclick="showTab('buildings')">Buildings</button>
       <button onclick="showTab('laws')">Laws & Citizens</button>
@@ -179,12 +180,36 @@
         <div class="stat-pill"><span>Total Expenses</span><strong id="econExpenses" class="neg">$0</strong></div>
         <div class="stat-pill"><span>Net / Tick</span><strong id="econNet">$0</strong></div>
         <div class="stat-pill"><span>Manpower / Tick</span><strong id="econManpower">+0</strong></div>
+        <div class="stat-pill"><span>Research / Tick</span><strong id="econResearch" class="pos">+0 RP</strong></div>
         <div class="stat-pill"><span>Next Pay In</span><strong id="econNextPay">60m 00s</strong></div>
       </div>
 
       <table>
         <thead><tr><th>Line Item</th><th>Category</th><th>Basis</th><th>Impact / Tick</th></tr></thead>
         <tbody id="econBreakdownBody"></tbody>
+      </table>
+    </section>
+
+    <!-- RESEARCH TAB -->
+    <section id="research" class="card hidden">
+      <div class="flex-row" style="justify-content:space-between;">
+        <div>
+          <h2 style="margin:0;">National Research Directorate</h2>
+          <p id="researchSubtitle" class="msg-meta" style="margin:4px 0 0 0;">Produced by Public &amp; Civic Buildings &rarr; Universities, Libraries &amp; National Labs.</p>
+        </div>
+        <button class="secondary" onclick="syncResearchTick()">Sync Tick RP</button>
+      </div>
+
+      <div class="dossier-grid">
+        <div class="stat-pill"><span>Research Points</span><strong id="researchBalance">0 RP</strong></div>
+        <div class="stat-pill"><span>RP / Tick</span><strong id="researchRate" class="pos">+0 RP</strong></div>
+        <div class="stat-pill"><span>Active Labs</span><strong id="researchLabCount">0</strong></div>
+        <div class="stat-pill"><span>Unlocked Techs</span><strong id="researchUnlockedCount">0</strong></div>
+      </div>
+
+      <table>
+        <thead><tr><th>Technology</th><th>Branch</th><th>Cost</th><th>Effect</th><th>Status</th><th>Action</th></tr></thead>
+        <tbody id="researchTechList"></tbody>
       </table>
     </section>
 
@@ -205,17 +230,17 @@
 
     <!-- BUILDINGS TAB -->
     <section id="buildings" class="card hidden">
-      <h2>Buildings & Civic Infrastructure</h2>
+      <h2>Buildings &amp; Civic Infrastructure</h2>
       <p id="cityLockNotice">Select a city below to construct buildings inside it.</p>
       <div>
         <select id="bCitySelect"></select>
         <select id="bSectorFilter" onchange="populateBuildingSelect()">
           <option value="ALL">All Sectors</option>
-          <option value="Public & Civic Buildings">Public & Civic Buildings</option>
+          <option value="Public & Civic Buildings">Public &amp; Civic Buildings</option>
           <option value="Transport Infrastructure">Transport Infrastructure</option>
-          <option value="Utilities & Energy Infrastructure">Utilities & Energy Infrastructure</option>
-          <option value="Defense, Border & Space">Defense, Border & Space</option>
-          <option value="Environmental, Flood & Civic Land Works">Environmental, Flood & Civic Land Works</option>
+          <option value="Utilities & Energy Infrastructure">Utilities &amp; Energy Infrastructure</option>
+          <option value="Defense, Border & Space">Defense, Border &amp; Space</option>
+          <option value="Environmental, Flood & Civic Land Works">Environmental, Flood &amp; Civic Land Works</option>
           <option value="Economy">Economy (Core)</option>
         </select>
         <select id="bType" onchange="updateBuildingSpecPreview()"></select>
@@ -238,7 +263,7 @@
 
     <!-- LAWS TAB -->
     <section id="laws" class="card hidden">
-      <h2>Pass Law & Citizen Judgment</h2>
+      <h2>Pass Law &amp; Citizen Judgment</h2>
       <div>
         <input type="text" id="lawTitle" placeholder="Law Title (e.g. War Tax Act)" />
         <select id="lawCategory">
@@ -262,7 +287,7 @@
 
     <!-- MILITARY TAB -->
     <section id="military" class="card hidden">
-      <h2>Military Regiments & Formations</h2>
+      <h2>Military Regiments &amp; Formations</h2>
       <div>
         <select id="uType">
           <option value="infantry">Infantry Regiment — $500, 100 MP</option>
@@ -309,7 +334,7 @@
     <!-- MESSAGES TAB -->
     <section id="messages" class="card hidden">
       <div class="flex-row" style="justify-content:space-between;">
-        <h2 style="margin:0;">Diplomatic Cables & World Chat</h2>
+        <h2 style="margin:0;">Diplomatic Cables &amp; World Chat</h2>
         <button onclick="loadMessages()">Refresh Messages</button>
       </div>
       <div style="margin-top:10px;">
@@ -329,7 +354,7 @@
 
     <!-- DIPLOMACY & VASSALS TAB -->
     <section id="vassals" class="card hidden">
-      <h2>Foreign Affairs, Pacts & Vassals</h2>
+      <h2>Foreign Affairs, Pacts &amp; Vassals</h2>
       <p style="color:var(--muted); font-size:0.86rem; margin-top:0;">Select a nation to inspect its dossier, issue HOI4-style diplomatic or military orders, or manage subjects.</p>
       <div>
         <select id="targetNationSelect"></select>
@@ -343,7 +368,7 @@
       </div>
 
       <div class="section-divider">
-        <h3 style="margin:0;">Incoming & Active Diplomatic Actions</h3>
+        <h3 style="margin:0;">Incoming &amp; Active Diplomatic Actions</h3>
         <table>
           <thead><tr><th>From</th><th>To</th><th>Category</th><th>Action</th><th>Details</th><th>Status</th><th>Response</th></tr></thead>
           <tbody id="diploActionsList"></tbody>
@@ -351,7 +376,7 @@
       </div>
 
       <div class="section-divider">
-        <h3 style="margin:0;">Subjects & Vassals</h3>
+        <h3 style="margin:0;">Subjects &amp; Vassals</h3>
         <table>
           <thead><tr><th>Subject Nation</th><th>Type</th><th>Tribute</th><th>Liberty Desire</th><th>Action</th></tr></thead>
           <tbody id="vassalList"></tbody>
@@ -365,7 +390,7 @@
         <h2 style="margin:0;">World Nations</h2>
         <button onclick="refreshMultiplayer()">Refresh World</button>
       </div>
-      <p style="color:var(--muted); font-size:0.86rem; margin:6px 0 0 0;">Click any nation to open its full diplomatic dossier (leader, ideology, allies, regiments, buildings, projects, cash & manpower).</p>
+      <p style="color:var(--muted); font-size:0.86rem; margin:6px 0 0 0;">Click any nation to open its full diplomatic dossier (leader, ideology, allies, regiments, buildings, projects, cash &amp; manpower).</p>
       <table>
         <thead><tr><th>Flag</th><th>Nation</th><th>Leader</th><th>Government</th><th>Ideology</th><th>Military</th><th>Stability</th><th>Unrest</th><th>Action</th></tr></thead>
         <tbody id="worldList"></tbody>
@@ -427,7 +452,7 @@
       </div>
 
       <div class="section-divider">
-        <h3 style="margin:0;">Active Relations & Treaties</h3>
+        <h3 style="margin:0;">Active Relations &amp; Treaties</h3>
         <table>
           <thead><tr><th>Between</th><th>Category</th><th>Action</th><th>Details</th><th>Status</th></tr></thead>
           <tbody id="dossierRelations"></tbody>
@@ -451,7 +476,7 @@
       </div>
 
       <div class="section-divider">
-        <h3 style="margin:0;">Projects & Enacted Laws</h3>
+        <h3 style="margin:0;">Projects &amp; Enacted Laws</h3>
         <table>
           <thead><tr><th>Title</th><th>Category</th><th>Details</th></tr></thead>
           <tbody id="dossierProjects"></tbody>
@@ -472,35 +497,38 @@
     const BUILDING_CATALOG = {
       factory: { name: "Factory (Industry)", sector: "Economy", sub: "Core Industry", cost: 1000, income: 150, mp: 0, upkeep: 35, desc: "General industrial manufacturing plant." },
       foundry: { name: "Foundry (Heavy Industry)", sector: "Economy", sub: "Core Industry", cost: 3000, income: 300, mp: 0, upkeep: 110, desc: "Heavy metallurgical works and smelting." },
-
       admin_governance: { name: "Capitols, Parliaments & Ministries", sector: "Public & Civic Buildings", sub: "Administration & governance", cost: 2800, income: 120, mp: 10, upkeep: 95, desc: "Municipal halls, tax/licensing offices, embassies, and consulates." },
       justice_safety: { name: "Courthouses, Police & Emergency Centers", sector: "Public & Civic Buildings", sub: "Justice & public safety", cost: 1800, income: -60, mp: 20, upkeep: 75, desc: "Prisons/detention centers, fire stations, civil defense bunkers, and EOCs." },
       healthcare: { name: "Hospitals, Clinics & Health Labs", sector: "Public & Civic Buildings", sub: "Healthcare", cost: 2200, income: -90, mp: 45, upkeep: 105, desc: "Public hospitals, maternity centers, psychiatric facilities, and blood banks." },
-      education_research: { name: "Universities, Libraries & National Labs", sector: "Public & Civic Buildings", sub: "Education & research", cost: 2400, income: -70, mp: 35, upkeep: 90, desc: "Public schools, vocational institutes, archives, and observatories." },
+      education_research: { name: "Universities, Libraries & National Labs", sector: "Public & Civic Buildings", sub: "Education & research", cost: 2400, income: -70, mp: 35, upkeep: 90, rp: 12, desc: "Public schools, vocational institutes, archives, and observatories." },
       culture_recreation: { name: "Museums, Stadiums & Public Markets", sector: "Public & Civic Buildings", sub: "Culture, assembly & recreation", cost: 1600, income: 180, mp: 10, upkeep: 60, desc: "Theaters, convention centers, community halls, and civic markets." },
       housing_social: { name: "Social Housing, Shelters & Elder Care", sector: "Public & Civic Buildings", sub: "Housing & social facilities", cost: 1400, income: -40, mp: 85, upkeep: 55, desc: "Public housing blocks, student dormitories, and elder-care centers." },
-
       roads_transit: { name: "Highways, Terminals & EV Hubs", sector: "Transport Infrastructure", sub: "Roads & surface transit", cost: 1900, income: 160, mp: 10, upkeep: 65, desc: "Expressways, rural/ring roads, flyovers, interchanges, BRT, and parking." },
       rail_network: { name: "Rail, Metro, Trams & Depots", sector: "Transport Infrastructure", sub: "Rail", cost: 3400, income: 280, mp: 15, upkeep: 120, desc: "Mainline tracks, high-speed rail, freight corridors, stations, and depots." },
       bridges_tunnels: { name: "Bridges, Viaducts & Tunnels", sector: "Transport Infrastructure", sub: "Bridges & tunnels", cost: 2900, income: 140, mp: 0, upkeep: 85, desc: "Highway bridges, cable-stayed sea links, mountain and undersea bores." },
       aviation_hubs: { name: "Airports, Runways & ATC Towers", sector: "Transport Infrastructure", sub: "Aviation", cost: 4200, income: 460, mp: 15, upkeep: 165, desc: "Regional airstrips, customs/cargo terminals, and air traffic control." },
       port: { name: "Port (Commerce)", sector: "Transport Infrastructure", sub: "Maritime & inland waterways", cost: 2500, income: 400, mp: 0, upkeep: 80, desc: "Commercial seaport and maritime trade hub." },
       maritime_canals: { name: "Shipyards, Dry Docks, Canals & Locks", sector: "Transport Infrastructure", sub: "Maritime & inland waterways", cost: 3600, income: 350, mp: 25, upkeep: 130, desc: "Seaports, lighthouses, breakwaters, river jetties, and logistics parks." },
-
       power_grid: { name: "Power Plants, Dams, Grid & Storage", sector: "Utilities & Energy Infrastructure", sub: "Power", cost: 3800, income: 420, mp: 0, upkeep: 125, desc: "Hydro, thermal, nuclear, solar, wind, substations, and battery storage." },
       water_sanitation: { name: "Reservoirs, Aqueducts & Treatment", sector: "Utilities & Energy Infrastructure", sub: "Water & sanitation", cost: 2100, income: 90, mp: 20, upkeep: 75, desc: "Water treatment plants, storm drains, sewers, and wastewater facilities." },
       waste_district: { name: "Waste-to-Energy, Recycling & District Loops", sector: "Utilities & Energy Infrastructure", sub: "Waste & district systems", cost: 1750, income: 110, mp: 10, upkeep: 60, desc: "Landfills, pneumatic waste tubes, and district heating/cooling loops." },
       comms_digital: { name: "Fiber Backbones, Towers & Data Centers", sector: "Utilities & Energy Infrastructure", sub: "Communications & digital", cost: 2600, income: 260, mp: 5, upkeep: 80, desc: "Subsea cable landings, government data centers, and postal sorting hubs." },
-
       barracks: { name: "Barracks (Military)", sector: "Defense, Border & Space", sub: "Military", cost: 1200, income: -20, mp: 100, upkeep: 50, desc: "Standard military garrison and training quarters." },
       military_complex: { name: "Bases, Airfields, Dockyards & Ranges", sector: "Defense, Border & Space", sub: "Military", cost: 3200, income: -140, mp: 180, upkeep: 150, desc: "Radar/missile sites, ammunition depots, and training ranges." },
       borders_trade: { name: "Border Crossings, Customs & Quarantine", sector: "Defense, Border & Space", sub: "Borders & trade", cost: 1850, income: 230, mp: 30, upkeep: 65, desc: "Customs complexes, seawalls/coastal patrols, and quarantine stations." },
       space_program: { name: "Launchpads, Test Stands & Mission Control", sector: "Defense, Border & Space", sub: "Space", cost: 6500, income: 180, mp: 15, upkeep: 240, desc: "Rocket test stands and ground tracking stations." },
-
       flood_erosion: { name: "Levees, Seawalls & Surge Barriers", sector: "Environmental, Flood & Civic Land Works", sub: "Flood & erosion control", cost: 2000, income: 30, mp: 0, upkeep: 55, desc: "Retention basins, check dams, and slope-stabilization walls." },
       agriculture_land: { name: "Irrigation, Silos, Cold Chain & Forestry", sector: "Environmental, Flood & Civic Land Works", sub: "Agriculture & land", cost: 1500, income: 190, mp: 40, upkeep: 45, desc: "Canals, barrages, grain silos, cold-storage chains, and firebreak stations." },
       public_realm: { name: "Parks, Gardens, Monuments & Lighting", sector: "Environmental, Flood & Civic Land Works", sub: "Public realm", cost: 950, income: 25, mp: 0, upkeep: 30, desc: "Urban parks, botanical gardens, cemeteries, memorials, and utility ducts." }
     };
+
+    const RESEARCH_TECHS = [
+      { id: "civil_service", name: "Civil Service & Cadastre", branch: "Civic", cost: 120, effect: "+6% tax efficiency & +4% stability", incMult: 1.06, milMult: 1.00, stabBonus: 4 },
+      { id: "rail_logistics", name: "Containerized Rail & Port Logistics", branch: "Industry", cost: 180, effect: "+10% trade/building output", incMult: 1.10, milMult: 1.00, stabBonus: 0 },
+      { id: "grid_telemetry", name: "Smart Grid & Telemetry", branch: "Utilities", cost: 240, effect: "+12% infrastructure income & +3% stability", incMult: 1.12, milMult: 1.00, stabBonus: 3 },
+      { id: "ballistics_doctrine", name: "Combined-Arms Ballistics", branch: "Military", cost: 220, effect: "+15% military power projection", incMult: 1.00, milMult: 1.15, stabBonus: 0 },
+      { id: "orbital_comms", name: "Orbital Relay & Deep-Space Tracking", branch: "Space", cost: 360, effect: "+8% income, +10% military, +5% stability", incMult: 1.08, milMult: 1.10, stabBonus: 5 }
+    ];
 
     const UNIT_SPECS = {
       infantry: { cost: 500, mp: 100, power: 25, upkeep: 45 },
@@ -552,6 +580,8 @@
     let cities = [];
     let buildingsCache = [];
     let vassalsCache = [];
+    let unlockedTechIds = new Set();
+    let localResearchPoints = 0;
     let selectedCityId = null;
     let lawsCache = [];
     let unitsCache = [];
@@ -577,11 +607,29 @@
       return `${sign}$${Math.abs(Math.round(n)).toLocaleString()}`;
     }
     function buildingSpec(typeId) {
-      return BUILDING_CATALOG[typeId] || { name: typeId, sector: "General", sub: "Facility", cost: 1000, income: 100, mp: 0, upkeep: 35, desc: "" };
+      return BUILDING_CATALOG[typeId] || { name: typeId, sector: "General", sub: "Facility", cost: 1000, income: 100, mp: 0, upkeep: 35, rp: 0, desc: "" };
     }
     function formatBuildingLabel(typeId) {
       const s = buildingSpec(typeId);
       return `${s.name} (${s.sub})`;
+    }
+    function getResearchPoints() {
+      if (typeof currentNation?.research_points === "number") return Number(currentNation.research_points);
+      return localResearchPoints;
+    }
+    function computeResearchPerTick() {
+      let rp = 0;
+      let labCount = 0;
+      buildingsCache.forEach(b => {
+        if (b.type_id === "education_research") {
+          const spec = buildingSpec(b.type_id);
+          const lvl = Number(b.level) || 1;
+          const policyMult = b.policy === "Forced Overtime" ? 1.25 : b.policy === "State Subsidized" ? 1.1 : 1.0;
+          rp += Math.round((spec.rp || 12) * lvl * policyMult);
+          labCount += 1;
+        }
+      });
+      return { rp, labCount };
     }
     function populateBuildingSelect() {
       const filter = document.getElementById("bSectorFilter").value;
@@ -603,8 +651,9 @@
     function updateBuildingSpecPreview() {
       const id = document.getElementById("bType").value;
       const s = buildingSpec(id);
+      const rpNote = s.rp ? ` · RP: +${s.rp}/tick` : "";
       document.getElementById("bSpecPreview").textContent =
-        `${s.sector} / ${s.sub} · Cost: $${s.cost.toLocaleString()} · Income: ${formatMoney(s.income)}/tick · Upkeep: -$${s.upkeep}/tick · MP: +${s.mp}/tick — ${s.desc}`;
+        `${s.sector} / ${s.sub} · Cost: $${s.cost.toLocaleString()} · Income: ${formatMoney(s.income)}/tick · Upkeep: -$${s.upkeep}/tick · MP: +${s.mp}/tick${rpNote} — ${s.desc}`;
     }
     function getNextHourlyTickMs() {
       const now = new Date();
@@ -634,6 +683,7 @@
             currentNation = fresh;
             renderOverview();
             renderEconomy();
+            renderResearch();
             setStatus("Hourly treasury tick synced.");
           }
         } else if (!lastRolloverHourKey) {
@@ -710,10 +760,11 @@
 
     function showTab(id) {
       if (id === "world" || id === "vassals") lastListTab = id;
-      ["overview", "economy", "cities", "buildings", "laws", "military", "trade", "messages", "vassals", "world", "dossier"].forEach(tab => {
+      ["overview", "economy", "research", "cities", "buildings", "laws", "military", "trade", "messages", "vassals", "world", "dossier"].forEach(tab => {
         document.getElementById(tab).classList.toggle("hidden", tab !== id);
       });
       if (id === "economy") renderEconomy();
+      if (id === "research") renderResearch();
       if (id === "messages") {
         const box = document.getElementById("messageFeed");
         box.scrollTop = box.scrollHeight;
@@ -746,6 +797,7 @@
             currentNation = payload.new;
             renderOverview();
             renderEconomy();
+            renderResearch();
           }
           await loadWorldNations();
         })
@@ -763,6 +815,7 @@
       await loadDiploActions();
       renderOverview();
       renderEconomy();
+      renderResearch();
       await loadTrades();
       await loadMessages();
       await loadVassals();
@@ -772,6 +825,7 @@
     async function refreshEconomy() {
       await Promise.all([loadCities(), loadBuildings(), loadLaws(), loadUnits(), loadVassals()]);
       renderEconomy();
+      renderResearch();
       setStatus("Economy projections recalculated.");
     }
 
@@ -781,6 +835,12 @@
       const stability = Number(currentNation.stability ?? 75);
       const approval = Number(currentNation.citizen_approval ?? 70);
       const unrest = Number(currentNation.unrest ?? 10);
+
+      let techIncMult = 1.0;
+      unlockedTechIds.forEach(id => {
+        const t = RESEARCH_TECHS.find(x => x.id === id);
+        if (t) techIncMult *= t.incMult;
+      });
 
       const popTotal = cities.reduce((sum, c) => sum + (Number(c.population) || 0), 0);
       const taxFactor = Math.max(0.4, (stability + approval) / 145);
@@ -807,7 +867,7 @@
       });
 
       const rawRevenue = Math.max(0, baseTax) + Math.max(0, buildingOutput) + vassalTribute;
-      const ideologyBonus = Math.round(rawRevenue * (mod.inc - 1));
+      const ideologyBonus = Math.round(rawRevenue * (mod.inc * techIncMult - 1));
       const revenue = Math.max(0, Math.round(rawRevenue + ideologyBonus));
 
       let militaryUpkeep = 0;
@@ -825,13 +885,15 @@
       const unrestDrag = unrest >= 50 ? Math.round(revenue * ((unrest - 40) / 250)) : 0;
       const expenses = Math.round(militaryUpkeep + buildingMaintenance + welfareSubsidies + unrestDrag);
       const net = revenue - expenses;
+      const { rp: researchPerTick, labCount } = computeResearchPerTick();
 
       return {
         popTotal, baseTax, buildingOutput: Math.round(buildingOutput), vassalTribute,
-        ideology, ideologyInc: mod.inc, ideologyBonus,
+        ideology, ideologyInc: mod.inc, techIncMult, ideologyBonus,
         militaryUpkeep: Math.round(militaryUpkeep), buildingMaintenance: Math.round(buildingMaintenance),
         welfareSubsidies, unrestDrag,
-        revenue, expenses, net, manpower: Math.round(manpowerTick)
+        revenue, expenses, net, manpower: Math.round(manpowerTick),
+        researchPerTick, labCount
       };
     }
 
@@ -840,20 +902,21 @@
       const e = computeEconomy();
 
       document.getElementById("econSubtitle").textContent =
-        `Ideology multiplier: x${e.ideologyInc.toFixed(2)} (${e.ideology}) · Auto-payout hourly (UTC :00) · Unrest drag: ${e.unrestDrag > 0 ? formatMoney(-e.unrestDrag) : "$0"}`;
+        `Ideology x${e.ideologyInc.toFixed(2)} (${e.ideology}) · Research x${e.techIncMult.toFixed(2)} · Auto-payout hourly (UTC :00)`;
       document.getElementById("econRevenue").textContent = formatMoney(e.revenue);
       document.getElementById("econExpenses").textContent = formatMoney(e.expenses);
       const netEl = document.getElementById("econNet");
       netEl.textContent = (e.net >= 0 ? "+" : "") + formatMoney(e.net);
       netEl.className = e.net >= 0 ? "pos" : "neg";
       document.getElementById("econManpower").textContent = `${e.manpower >= 0 ? "+" : ""}${e.manpower.toLocaleString()} MP`;
+      document.getElementById("econResearch").textContent = `+${e.researchPerTick.toLocaleString()} RP`;
       document.getElementById("econNextPay").textContent = formatCountdown(getNextHourlyTickMs());
 
       const rows = [
         ["Taxation & Base Revenue", "Revenue", `${cities.length} cities · ${e.popTotal.toLocaleString()} pop`, `<span class="pos">${formatMoney(e.baseTax)}</span>`],
         ["Buildings & Civic Output", "Revenue", `${buildingsCache.length} facilities`, `<span class="pos">${formatMoney(e.buildingOutput)}</span>`],
         ["Vassal Tribute", "Revenue", `${vassalsCache.length} subjects`, `<span class="pos">${formatMoney(e.vassalTribute)}</span>`],
-        ["Ideology Income Modifier", "Modifier", `${e.ideology} (x${e.ideologyInc.toFixed(2)})`, `<span class="${e.ideologyBonus >= 0 ? "pos" : "neg"}">${e.ideologyBonus >= 0 ? "+" : ""}${formatMoney(e.ideologyBonus)}</span>`],
+        ["Ideology & Tech Modifier", "Modifier", `${e.ideology} · x${(e.ideologyInc * e.techIncMult).toFixed(2)}`, `<span class="${e.ideologyBonus >= 0 ? "pos" : "neg"}">${e.ideologyBonus >= 0 ? "+" : ""}${formatMoney(e.ideologyBonus)}</span>`],
         ["Military Upkeep", "Expense", `${unitsCache.length} active formations`, `<span class="neg">${formatMoney(-e.militaryUpkeep)}</span>`],
         ["Facility & Civic Maintenance", "Expense", `${buildingsCache.length} facilities`, `<span class="neg">${formatMoney(-e.buildingMaintenance)}</span>`],
         ["Welfare & Law Subsidies", "Expense", `${lawsCache.length} enacted laws`, `<span class="neg">${formatMoney(-e.welfareSubsidies)}</span>`],
@@ -862,6 +925,75 @@
       document.getElementById("econBreakdownBody").innerHTML = rows.map(r =>
         `<tr><td><strong>${r[0]}</strong></td><td>${r[1]}</td><td class="msg-meta">${r[2]}</td><td>${r[3]}</td></tr>`
       ).join("");
+    }
+
+    async function loadNationResearch() {
+      const { data, error } = await db.from("nation_research").select("tech_id").eq("nation_id", currentNation.id);
+      if (!error && data) {
+        unlockedTechIds = new Set(data.map(r => r.tech_id));
+      }
+    }
+
+    function renderResearch() {
+      if (!currentNation) return;
+      const { rp, labCount } = computeResearchPerTick();
+      const balance = getResearchPoints();
+
+      document.getElementById("researchBalance").textContent = `${balance.toLocaleString()} RP`;
+      document.getElementById("researchRate").textContent = `+${rp.toLocaleString()} RP`;
+      document.getElementById("researchLabCount").textContent = String(labCount);
+      document.getElementById("researchUnlockedCount").textContent = String(unlockedTechIds.size);
+
+      document.getElementById("researchTechList").innerHTML = RESEARCH_TECHS.map(t => {
+        const unlocked = unlockedTechIds.has(t.id);
+        const canAfford = balance >= t.cost;
+        const badge = unlocked
+          ? `<span class="badge badge-active">UNLOCKED</span>`
+          : `<span class="badge badge-neutral">AVAILABLE</span>`;
+        const btn = unlocked
+          ? `—`
+          : `<button ${canAfford ? "" : "disabled"} onclick="unlockTechnology('${t.id}')">Research (${t.cost} RP)</button>`;
+        return `<tr>
+          <td><strong>${escapeHtml(t.name)}</strong></td>
+          <td>${escapeHtml(t.branch)}</td>
+          <td>${t.cost} RP</td>
+          <td>${escapeHtml(t.effect)}</td>
+          <td>${badge}</td>
+          <td>${btn}</td>
+        </tr>`;
+      }).join("");
+    }
+
+    async function syncResearchTick() {
+      const { rp, labCount } = computeResearchPerTick();
+      if (rp <= 0) return setStatus("Build Universities, Libraries & National Labs in Buildings to generate RP.");
+      const nextRp = getResearchPoints() + rp;
+      localResearchPoints = nextRp;
+      const { data, error } = await db.from("nations").update({ research_points: nextRp }).eq("id", currentNation.id).select().single();
+      if (!error && data) currentNation = data;
+      renderOverview();
+      renderResearch();
+      setStatus(`Synced +${rp} RP from ${labCount} University/Library/National Lab facility(ies).`);
+    }
+
+    async function unlockTechnology(techId) {
+      const tech = RESEARCH_TECHS.find(t => t.id === techId);
+      if (!tech || unlockedTechIds.has(techId)) return;
+      const balance = getResearchPoints();
+      if (balance < tech.cost) return setStatus(`Need ${tech.cost} RP to unlock ${tech.name}.`);
+
+      const nextRp = balance - tech.cost;
+      localResearchPoints = nextRp;
+      unlockedTechIds.add(techId);
+
+      const { data: updatedNation } = await db.from("nations").update({ research_points: nextRp }).eq("id", currentNation.id).select().single();
+      if (updatedNation) currentNation = updatedNation;
+      await db.from("nation_research").insert({ nation_id: currentNation.id, tech_id: techId });
+
+      renderOverview();
+      renderEconomy();
+      renderResearch();
+      setStatus(`Unlocked ${tech.name}.`);
     }
 
     async function loadGame() {
@@ -873,15 +1005,20 @@
         return;
       }
       currentNation = nations[0];
+      if (typeof currentNation.research_points === "number") {
+        localResearchPoints = Number(currentNation.research_points);
+      }
       document.getElementById("createNationCard").classList.add("hidden");
       document.getElementById("gameUI").classList.remove("hidden");
       setStatus(`Signed in as ${currentUser.email}`);
 
       await loadWorldNations();
       await loadDiploActions();
+      await loadNationResearch();
       renderOverview();
       await Promise.all([loadCities(), loadBuildings(), loadLaws(), loadUnits(), loadVassals()]);
       renderEconomy();
+      renderResearch();
       startPayCountdown();
       await loadTrades();
       await loadMessages();
@@ -921,6 +1058,7 @@
       document.getElementById("nationStats").innerHTML =
         `Cash: <strong>$${Number(currentNation.cash).toLocaleString()}</strong> | ` +
         `Manpower: <strong>${Number(currentNation.manpower).toLocaleString()}</strong> | ` +
+        `Research: <strong>${getResearchPoints().toLocaleString()} RP</strong> | ` +
         `Military: <strong>${currentNation.military_power}</strong> | ` +
         `Stability: <strong>${currentNation.stability ?? 75}%</strong> | ` +
         `Approval: <strong>${currentNation.citizen_approval ?? 70}%</strong> | ` +
@@ -1031,7 +1169,7 @@
       if (error) return setStatus(error.message);
       const { data: updated } = await db.from("nations").update({ cash: Number(currentNation.cash) - cost }).eq("id", currentNation.id).select().single();
       if (updated) { currentNation = updated; renderOverview(); }
-      document.getElementById("bName").value = ""; await loadBuildings(); renderEconomy(); setStatus(`Built "${custom_name}".`);
+      document.getElementById("bName").value = ""; await loadBuildings(); renderEconomy(); renderResearch(); setStatus(`Built "${custom_name}".`);
     }
 
     function judgeLaw(title, category, desc) {
@@ -1238,7 +1376,7 @@
       tbody.innerHTML = list.map(a => {
         const s = escapeHtml(nationById(a.sender_nation_id)?.name || "Unknown");
         const t = escapeHtml(nationById(a.target_nation_id)?.name || "Unknown");
-        return `<tr><td>${s} → ${t}</td><td>${escapeHtml(a.category)}</td><td>${escapeHtml(ACTION_LABELS[a.action_type] || a.action_type)}</td><td>${escapeHtml(a.details || "—")}</td><td>${statusBadge(a.action_type, a.status)}</td></tr>`;
+        return `<tr><td>${s} &rarr; ${t}</td><td>${escapeHtml(a.category)}</td><td>${escapeHtml(ACTION_LABELS[a.action_type] || a.action_type)}</td><td>${escapeHtml(a.details || "—")}</td><td>${statusBadge(a.action_type, a.status)}</td></tr>`;
       }).join("");
     }
 
@@ -1319,7 +1457,7 @@
       const filter = document.getElementById("msgChannelFilter").value, box = document.getElementById("messageFeed");
       const filtered = messagesCache.filter(m => filter === "world" ? !m.recipient_nation_id : filter === "dm" ? !!m.recipient_nation_id : true);
       box.innerHTML = filtered.length ? filtered.map(m =>
-        `<div class="msg-row"><div class="msg-meta"><strong>${escapeHtml(m.sender?.name || "Unknown")}</strong> <span class="badge badge-neutral">${m.recipient_nation_id ? "DM → " + escapeHtml(m.recipient?.name || "?") : "WORLD"}</span></div><div>${escapeHtml(m.body)}</div></div>`
+        `<div class="msg-row"><div class="msg-meta"><strong>${escapeHtml(m.sender?.name || "Unknown")}</strong> <span class="badge badge-neutral">${m.recipient_nation_id ? "DM &rarr; " + escapeHtml(m.recipient?.name || "?") : "WORLD"}</span></div><div>${escapeHtml(m.body)}</div></div>`
       ).join("") : `<div class="msg-meta">No messages yet.</div>`;
       box.scrollTop = box.scrollHeight;
     }
