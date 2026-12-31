@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <title>Grand Strategy MMO</title>
+  <title>Seats of Power</title>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <style>
     body { font-family: system-ui, sans-serif; background: #12151a; color: #e2e8f0; max-width: 1020px; margin: 20px auto; padding: 0 15px; }
@@ -69,6 +69,7 @@
       <button onclick="showTab('military')">Military</button>
       <button onclick="showTab('trade')">Trade</button>
       <button onclick="showTab('vassals')">Vassals & Diplomacy</button>
+      <button onclick="showTab('world')">World</button>
       <button onclick="signOut()">Sign Out</button>
     </nav>
 
@@ -236,6 +237,18 @@
         <tbody id="vassalList"></tbody>
       </table>
     </section>
+
+    <!-- WORLD TAB -->
+    <section id="world" class="card hidden">
+      <div class="flex-row" style="justify-content:space-between;">
+        <h2 style="margin:0;">World Nations</h2>
+        <button onclick="refreshMultiplayer()">Refresh World</button>
+      </div>
+      <table>
+        <thead><tr><th>Flag</th><th>Nation</th><th>Government</th><th>Military</th><th>Stability</th><th>Unrest</th></tr></thead>
+        <tbody id="worldList"></tbody>
+      </table>
+    </section>
   </div>
 
   <script>
@@ -259,6 +272,7 @@
     let selectedCityId = null;
     let lawsCache = [];
     let unitsCache = [];
+    let realtimeChannel = null;
 
     function setStatus(msg) { document.getElementById("status").textContent = msg; }
     function safeImg(url) {
@@ -291,7 +305,7 @@
     }
 
     function showTab(id) {
-      ["overview", "cities", "buildings", "laws", "military", "trade", "vassals"].forEach(tab => {
+      ["overview", "cities", "buildings", "laws", "military", "trade", "vassals", "world"].forEach(tab => {
         document.getElementById(tab).classList.toggle("hidden", tab !== id);
       });
     }
@@ -313,8 +327,39 @@
     }
 
     async function signOut() {
+      if (realtimeChannel) await db.removeChannel(realtimeChannel);
       await db.auth.signOut();
       location.reload();
+    }
+
+    function subscribeRealtime() {
+      if (realtimeChannel) db.removeChannel(realtimeChannel);
+      realtimeChannel = db
+        .channel("seats-of-power-live")
+        .on("postgres_changes", { event: "*", schema: "public", table: "nations" }, async () => {
+          await loadOtherNations();
+          await loadWorldNations();
+        })
+        .on("postgres_changes", { event: "*", schema: "public", table: "trade_offers" }, async () => {
+          await loadTrades();
+        })
+        .on("postgres_changes", { event: "*", schema: "public", table: "diplomatic_pacts" }, async () => {
+          await loadVassals();
+        })
+        .subscribe();
+    }
+
+    async function refreshMultiplayer() {
+      const { data: fresh } = await db.from("nations").select("*").eq("id", currentNation.id).single();
+      if (fresh) {
+        currentNation = fresh;
+        renderOverview();
+      }
+      await loadOtherNations();
+      await loadWorldNations();
+      await loadTrades();
+      await loadVassals();
+      setStatus("Multiplayer state synced.");
     }
 
     async function loadGame() {
@@ -338,8 +383,10 @@
       await loadLaws();
       await loadUnits();
       await loadOtherNations();
+      await loadWorldNations();
       await loadTrades();
       await loadVassals();
+      subscribeRealtime();
     }
 
     async function createNation() {
@@ -386,6 +433,7 @@
       currentNation = data;
       renderOverview();
       await loadOtherNations();
+      await loadWorldNations();
       setStatus(`Country renamed to "${name}".`);
     }
 
@@ -401,6 +449,7 @@
       if (error) return setStatus(error.message);
       currentNation = data;
       renderOverview();
+      await loadWorldNations();
       setStatus("Flag uploaded and saved.");
     }
 
@@ -762,6 +811,28 @@
       (data || []).forEach(n => {
         vassalSel.insertAdjacentHTML("beforeend", `<option value="${n.id}">${n.name}</option>`);
         tradeSel.insertAdjacentHTML("beforeend", `<option value="${n.id}">${n.name}</option>`);
+      });
+    }
+
+    async function loadWorldNations() {
+      const { data } = await db
+        .from("nations")
+        .select("id, name, government, flag_url, military_power, stability, unrest")
+        .order("military_power", { ascending: false });
+      const tbody = document.getElementById("worldList");
+      tbody.innerHTML = "";
+      (data || []).forEach(n => {
+        const you = n.id === currentNation.id ? " (You)" : "";
+        tbody.insertAdjacentHTML("beforeend",
+          `<tr>
+            <td><img class="thumb" src="${safeImg(n.flag_url)}" alt="${n.name}" /></td>
+            <td><strong>${n.name}</strong>${you}</td>
+            <td>${n.government}</td>
+            <td>${n.military_power}</td>
+            <td>${n.stability ?? 75}%</td>
+            <td>${n.unrest ?? 10}%</td>
+          </tr>`
+        );
       });
     }
 
