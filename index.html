@@ -65,6 +65,7 @@
     .action-box h4 { margin: 0 0 8px 0; font-size: 0.86rem; color: #cbd5e1; text-transform: uppercase; letter-spacing: 0.4px; }
     .action-box button { margin: 0 5px 6px 0; }
     .section-divider { border-top: 1px solid var(--border); margin: 16px 0 8px 0; padding-top: 12px; }
+    .ideo-note { font-size: 0.82rem; color: #7dd3fc; margin-bottom: 8px; }
   </style>
 </head>
 <body>
@@ -85,7 +86,8 @@
     <h2>Found Your Nation</h2>
     <input type="text" id="nationName" placeholder="Nation Name" />
     <select id="govType"></select>
-    <br />
+    <select id="ideologyType" onchange="updateIdeologyHint('ideologyType', 'setupIdeologyHint')"></select>
+    <div id="setupIdeologyHint" class="ideo-note"></div>
     <textarea id="nationDescSetup" placeholder="Nation description / history / motto..."></textarea>
     <br />
     <label for="nationFlagFile">Flag Image (optional):</label>
@@ -116,14 +118,16 @@
         <div>
           <h2 id="nationTitle" style="margin:0 0 6px 0;">Your Nation</h2>
           <p id="nationStats" style="margin:0;">Loading...</p>
-          <div id="overviewAllies" style="margin-top:6px;"></div>
+          <div id="overviewIdeology" class="ideo-note" style="margin-top:6px;"></div>
+          <div id="overviewAllies" style="margin-top:4px;"></div>
         </div>
       </div>
 
       <div style="margin-top:14px;">
         <input type="text" id="editNationName" placeholder="Country Name" />
         <select id="editGovType"></select>
-        <br />
+        <select id="editIdeologyType" onchange="updateIdeologyHint('editIdeologyType', 'editIdeologyHint')"></select>
+        <div id="editIdeologyHint" class="ideo-note"></div>
         <textarea id="editNationDesc" placeholder="Write your country's public description, motto, or foreign policy..."></textarea>
         <br />
         <button onclick="updateNationDetails()">Save Country Info</button>
@@ -313,9 +317,9 @@
         <h2 style="margin:0;">World Nations</h2>
         <button onclick="refreshMultiplayer()">Refresh World</button>
       </div>
-      <p style="color:var(--muted); font-size:0.86rem; margin:6px 0 0 0;">Click any nation to open its full diplomatic dossier (allies, regiments, buildings, projects, cash & manpower).</p>
+      <p style="color:var(--muted); font-size:0.86rem; margin:6px 0 0 0;">Click any nation to open its full diplomatic dossier (ideology, allies, regiments, buildings, projects, cash & manpower).</p>
       <table>
-        <thead><tr><th>Flag</th><th>Nation</th><th>Government</th><th>Military</th><th>Stability</th><th>Unrest</th><th>Action</th></tr></thead>
+        <thead><tr><th>Flag</th><th>Nation</th><th>Government</th><th>Ideology</th><th>Military</th><th>Stability</th><th>Unrest</th><th>Action</th></tr></thead>
         <tbody id="worldList"></tbody>
       </table>
     </section>
@@ -416,27 +420,34 @@
       armour: { cost: 2500, mp: 50, power: 60 }
     };
     const GOVERNMENT_TYPES = [
-      "Presidential Republic",
-      "Republic",
-      "Parliamentary Republic",
-      "Semi-Presidential Republic",
-      "Direct Democracy",
-      "Social Democracy",
-      "Federal Republic",
-      "Confederation",
-      "Monarchy",
-      "Absolute Monarchy",
-      "Constitutional Monarchy",
-      "Elective Monarchy",
-      "Junta",
-      "Military Dictatorship",
-      "One-Party State",
-      "Totalitarian Regime",
-      "Oligarchy",
-      "Theocracy",
-      "Technocracy",
-      "Provisional Government"
+      "Presidential Republic", "Republic", "Parliamentary Republic", "Semi-Presidential Republic",
+      "Direct Democracy", "Social Democracy", "Federal Republic", "Confederation",
+      "Monarchy", "Absolute Monarchy", "Constitutional Monarchy", "Elective Monarchy",
+      "Junta", "Military Dictatorship", "One-Party State", "Totalitarian Regime",
+      "Oligarchy", "Theocracy", "Technocracy", "Provisional Government"
     ];
+    const IDEOLOGIES = {
+      "Liberalism": { alignment: "Center", stab: 2, unrest: -2, inc: 1.08, mil: 0.98, summary: "Individual rights, rule of law, open trade" },
+      "Classical Liberalism": { alignment: "Center-Right", stab: 1, unrest: -1, inc: 1.12, mil: 0.95, summary: "Free markets and limited state intervention" },
+      "Libertarianism": { alignment: "Right-Libertarian", stab: 0, unrest: -3, inc: 1.15, mil: 0.90, summary: "Minimal government and deregulation" },
+      "Conservatism": { alignment: "Center-Right", stab: 5, unrest: -2, inc: 1.02, mil: 1.04, summary: "Tradition, institutional continuity, order" },
+      "Christian Democracy": { alignment: "Center-Right", stab: 4, unrest: -3, inc: 1.04, mil: 1.00, summary: "Social market economy and civic ethics" },
+      "Social Democracy": { alignment: "Center-Left", stab: 3, unrest: -5, inc: 1.00, mil: 0.96, summary: "Mixed economy and strong welfare state" },
+      "Democratic Socialism": { alignment: "Left", stab: -2, unrest: -4, inc: 0.95, mil: 0.95, summary: "Democratic public ownership of key sectors" },
+      "Socialism": { alignment: "Left", stab: -3, unrest: 0, inc: 0.96, mil: 1.02, summary: "Collective control over production" },
+      "Marxism-Leninism": { alignment: "Far-Left", stab: -4, unrest: 4, inc: 1.03, mil: 1.18, summary: "Vanguard party state and centralized planning" },
+      "Syndicalism": { alignment: "Far-Left", stab: -5, unrest: 2, inc: 0.94, mil: 1.05, summary: "Trade-union federations coordinating industry" },
+      "Nationalism": { alignment: "Right", stab: 2, unrest: 2, inc: 1.00, mil: 1.12, summary: "National sovereignty and self-reliance" },
+      "Civic Nationalism": { alignment: "Center", stab: 4, unrest: -3, inc: 1.05, mil: 1.03, summary: "Shared citizenship and inclusive patriotism" },
+      "Populism": { alignment: "Syncretic", stab: -4, unrest: 5, inc: 0.98, mil: 1.05, summary: "Direct mass appeal against entrenched elites" },
+      "Fascism": { alignment: "Far-Right", stab: -6, unrest: 8, inc: 1.02, mil: 1.25, summary: "Totalitarian mobilization and militarism" },
+      "Falangism": { alignment: "Far-Right", stab: -3, unrest: 5, inc: 1.00, mil: 1.15, summary: "Corporatist state and national destiny" },
+      "Monarchism": { alignment: "Traditionalist", stab: 6, unrest: -1, inc: 1.03, mil: 1.06, summary: "Dynastic legitimacy and crown authority" },
+      "Technocracy": { alignment: "Specialist", stab: 5, unrest: -2, inc: 1.10, mil: 1.02, summary: "Evidence-driven rule by engineers and experts" },
+      "Environmentalism": { alignment: "Green", stab: 1, unrest: -2, inc: 0.95, mil: 0.92, summary: "Ecological sustainability and resilience" },
+      "Agrarianism": { alignment: "Rural", stab: 3, unrest: -3, inc: 0.97, mil: 0.98, summary: "Land stewardship and food sovereignty" },
+      "Non-Aligned / Pragmatism": { alignment: "Neutral", stab: 4, unrest: -3, inc: 1.06, mil: 1.00, summary: "Flexible foreign policy without bloc ties" }
+    };
     const ACTION_LABELS = {
       ally: "Alliance",
       improve_relations: "Improve Relations",
@@ -467,10 +478,24 @@
       if (!url) return FALLBACK_IMG;
       return /^https?:\/\//i.test(url.trim()) ? url.trim() : FALLBACK_IMG;
     }
-    function populateGovernmentSelects() {
-      const html = GOVERNMENT_TYPES.map(g => `<option value="${escapeHtml(g)}">${escapeHtml(g)}</option>`).join("");
-      document.getElementById("govType").innerHTML = html;
-      document.getElementById("editGovType").innerHTML = html;
+    function formatMod(n) { return `${n >= 0 ? "+" : ""}${n}`; }
+    function populateSelects() {
+      const govHtml = GOVERNMENT_TYPES.map(g => `<option value="${escapeHtml(g)}">${escapeHtml(g)}</option>`).join("");
+      document.getElementById("govType").innerHTML = govHtml;
+      document.getElementById("editGovType").innerHTML = govHtml;
+
+      const ideoHtml = Object.keys(IDEOLOGIES).map(i => `<option value="${escapeHtml(i)}">${escapeHtml(i)}</option>`).join("");
+      document.getElementById("ideologyType").innerHTML = ideoHtml;
+      document.getElementById("editIdeologyType").innerHTML = ideoHtml;
+      updateIdeologyHint("ideologyType", "setupIdeologyHint");
+      updateIdeologyHint("editIdeologyType", "editIdeologyHint");
+    }
+    function updateIdeologyHint(selectId, hintId) {
+      const name = document.getElementById(selectId).value;
+      const m = IDEOLOGIES[name];
+      if (!m) return;
+      document.getElementById(hintId).textContent =
+        `${m.alignment} — Stability ${formatMod(m.stab)}%, Unrest ${formatMod(m.unrest)}%, Income x${m.inc.toFixed(2)}, Military x${m.mil.toFixed(2)} (${m.summary})`;
     }
     function nationById(id) { return allNationsCache.find(n => n.id === id); }
     function getAlliesFor(nationId) {
@@ -597,18 +622,23 @@
     async function createNation() {
       const name = document.getElementById("nationName").value.trim();
       const government = document.getElementById("govType").value;
+      const ideology = document.getElementById("ideologyType").value;
       const description = document.getElementById("nationDescSetup").value.trim() || "A rising sovereign power on the world stage.";
       if (!name) return setStatus("Enter a nation name.");
       const flag_url = await uploadImage("nationFlagFile", "flags");
-      const { error } = await db.from("nations").insert({ user_id: currentUser.id, name, government, description, flag_url });
+      const { error } = await db.from("nations").insert({ user_id: currentUser.id, name, government, ideology, description, flag_url });
       if (error) return setStatus(error.message);
       await loadGame();
     }
 
     function renderOverview() {
+      const ideology = currentNation.ideology || "Liberalism";
+      const mod = IDEOLOGIES[ideology];
       document.getElementById("flagPreview").src = safeImg(currentNation.flag_url);
       document.getElementById("editNationName").value = currentNation.name || "";
       document.getElementById("editGovType").value = currentNation.government || "Presidential Republic";
+      document.getElementById("editIdeologyType").value = ideology;
+      updateIdeologyHint("editIdeologyType", "editIdeologyHint");
       document.getElementById("editNationDesc").value = currentNation.description || "";
       document.getElementById("nationTitle").textContent = `${currentNation.name} (${currentNation.government})`;
       document.getElementById("nationStats").innerHTML =
@@ -618,6 +648,9 @@
         `Stability: <strong>${currentNation.stability ?? 75}%</strong> | ` +
         `Approval: <strong>${currentNation.citizen_approval ?? 70}%</strong> | ` +
         `Unrest: <strong>${currentNation.unrest ?? 10}%</strong>`;
+      document.getElementById("overviewIdeology").textContent = mod
+        ? `Ideology: ${ideology} (${mod.alignment}) · Income x${mod.inc.toFixed(2)} · Military x${mod.mil.toFixed(2)}`
+        : `Ideology: ${ideology}`;
       renderAllyChips(currentNation.id, "overviewAllies");
       const box = document.getElementById("citizenBox");
       box.className = (currentNation.unrest ?? 0) >= 70 ? "alert-box" : "meter-box";
@@ -627,9 +660,10 @@
     async function updateNationDetails() {
       const name = document.getElementById("editNationName").value.trim();
       const government = document.getElementById("editGovType").value;
+      const ideology = document.getElementById("editIdeologyType").value;
       const description = document.getElementById("editNationDesc").value.trim();
       if (!name) return setStatus("Country name cannot be empty.");
-      const { data, error } = await db.from("nations").update({ name, government, description }).eq("id", currentNation.id).select().single();
+      const { data, error } = await db.from("nations").update({ name, government, ideology, description }).eq("id", currentNation.id).select().single();
       if (error) return setStatus(error.message);
       currentNation = data;
       await loadWorldNations();
@@ -798,6 +832,7 @@
           <td><img class="thumb" src="${safeImg(n.flag_url)}" /></td>
           <td><strong>${escapeHtml(n.name)}</strong>${n.id === currentNation.id ? " (You)" : ""}</td>
           <td>${escapeHtml(n.government)}</td>
+          <td>${escapeHtml(n.ideology || "Liberalism")}</td>
           <td>${n.military_power}</td>
           <td>${n.stability ?? 75}%</td>
           <td>${n.unrest ?? 10}%</td>
@@ -925,10 +960,13 @@
 
       if (nationRes.error || !nationRes.data) return setStatus("Could not load dossier.");
       const n = nationRes.data, isSelf = n.id === currentNation.id;
+      const ideology = n.ideology || "Liberalism";
+      const mod = IDEOLOGIES[ideology];
 
       document.getElementById("dossierFlag").src = safeImg(n.flag_url);
       document.getElementById("dossierName").textContent = n.name + (isSelf ? " (You)" : "");
-      document.getElementById("dossierGov").textContent = `Government: ${n.government}`;
+      document.getElementById("dossierGov").textContent =
+        `Government: ${n.government} · Ideology: ${ideology}${mod ? ` (${mod.alignment})` : ""}`;
       document.getElementById("dossierDesc").textContent = n.description || "No public description provided.";
       document.getElementById("dossierCash").textContent = `$${Number(n.cash || 0).toLocaleString()}`;
       document.getElementById("dossierManpower").textContent = Number(n.manpower || 0).toLocaleString();
@@ -1028,7 +1066,7 @@
       ).join("");
     }
 
-    populateGovernmentSelects();
+    populateSelects();
     db.auth.getSession().then(({ data }) => { if (data.session) { currentUser = data.session.user; loadGame(); } });
   </script>
 </body>
