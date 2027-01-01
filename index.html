@@ -208,7 +208,7 @@
       </div>
 
       <table>
-        <thead><tr><th>Technology</th><th>Branch</th><th>Cost</th><th>Effect</th><th>Status</th><th>Action</th></tr></thead>
+        <thead><tr><th>Illustration</th><th>Technology</th><th>Branch</th><th>Cost</th><th>Effect</th><th>Status</th><th>Action</th></tr></thead>
         <tbody id="researchTechList"></tbody>
       </table>
     </section>
@@ -536,11 +536,60 @@
     };
 
     const RESEARCH_TECHS = [
-      { id: "civil_service", name: "Civil Service & Cadastre", branch: "Civic", cost: 120, effect: "+6% tax efficiency & +4% stability", incMult: 1.06, milMult: 1.00, stabBonus: 4 },
-      { id: "rail_logistics", name: "Containerized Rail & Port Logistics", branch: "Industry", cost: 180, effect: "+10% trade/building output", incMult: 1.10, milMult: 1.00, stabBonus: 0 },
-      { id: "grid_telemetry", name: "Smart Grid & Telemetry", branch: "Utilities", cost: 240, effect: "+12% infrastructure income & +3% stability", incMult: 1.12, milMult: 1.00, stabBonus: 3 },
-      { id: "ballistics_doctrine", name: "Combined-Arms Ballistics", branch: "Military", cost: 220, effect: "+15% military power projection", incMult: 1.00, milMult: 1.15, stabBonus: 0 },
-      { id: "orbital_comms", name: "Orbital Relay & Deep-Space Tracking", branch: "Space", cost: 360, effect: "+8% income, +10% military, +5% stability", incMult: 1.08, milMult: 1.10, stabBonus: 5 }
+      {
+        id: "civil_service",
+        name: "Civil Service & Cadastre",
+        branch: "Civic",
+        cost: 120,
+        effect: "+6% tax efficiency & +4% stability",
+        incMult: 1.06, milMult: 1.00, stabBonus: 4,
+        img: "./assets/research/civil_service.webp"
+      },
+      {
+        id: "rail_logistics",
+        name: "Containerized Rail & Port Logistics",
+        branch: "Industry",
+        cost: 180,
+        effect: "+10% trade/building output",
+        incMult: 1.10, milMult: 1.00, stabBonus: 0,
+        img: "./assets/research/rail_logistics.webp"
+      },
+      {
+        id: "industrial_economy",
+        name: "Industrial Automation & Central Banking",
+        branch: "Industry & Economy",
+        cost: 200,
+        effect: "+14% industrial output & tax revenue",
+        incMult: 1.14, milMult: 1.00, stabBonus: 2,
+        img: "./assets/research/industry_economy.webp"
+      },
+      {
+        id: "grid_telemetry",
+        name: "Smart Grid & Telemetry",
+        branch: "Utilities",
+        cost: 240,
+        effect: "+12% infrastructure income & +3% stability",
+        incMult: 1.12, milMult: 1.00, stabBonus: 3,
+        img: "./assets/research/grid_telemetry.webp"
+      },
+      {
+        id: "ballistics_doctrine",
+        name: "Combined-Arms Ballistics",
+        branch: "Military",
+        cost: 220,
+        effect: "+15% military power projection",
+        incMult: 1.00, milMult: 1.15, stabBonus: 0,
+        img: "./assets/research/ballistics_doctrine.webp"
+      },
+      {
+        id: "orbital_comms",
+        name: "Orbital Relay & Deep-Space Tracking",
+        branch: "Space",
+        cost: 360,
+        effect: "+8% income, +10% military, +5% stability",
+        incMult: 1.08, milMult: 1.10, stabBonus: 5,
+        img: "./assets/research/orbital_comms.webp"
+      }
     ];
 
     const UNIT_SPECS = {
@@ -612,7 +661,8 @@
     }
     function safeImg(url, fallback = FALLBACK_IMG) {
       if (!url) return fallback;
-      return /^https?:\/\//i.test(url.trim()) ? url.trim() : fallback;
+      const u = url.trim();
+      return /^(https?:\/\/|\.\/|data:image\/)/i.test(u) ? u : fallback;
     }
     function formatMod(n) { return `${n >= 0 ? "+" : ""}${n}`; }
     function formatMoney(n) {
@@ -1053,7 +1103,9 @@
         const btn = unlocked
           ? `—`
           : `<button ${canAfford ? "" : "disabled"} onclick="unlockTechnology('${t.id}')">Research (${t.cost} RP)</button>`;
+        const art = t.img ? safeImg(t.img) : FALLBACK_IMG;
         return `<tr>
+          <td><img class="thumb" src="${art}" alt="${escapeHtml(t.name)}" style="width:84px; height:52px;" /></td>
           <td><strong>${escapeHtml(t.name)}</strong></td>
           <td>${escapeHtml(t.branch)}</td>
           <td>${t.cost} RP</td>
